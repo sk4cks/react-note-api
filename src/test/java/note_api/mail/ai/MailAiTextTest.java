@@ -22,6 +22,11 @@ class MailAiTextTest {
     }
 
     @Test
+    void dropsChineseAfterKorean() {
+        assertThat(MailAiText.continuation("안녕하세요", "你好")).isEmpty();
+    }
+
+    @Test
     void plainDropsTags() {
         assertThat(MailAiText.plain("<p>안녕 <b>회의</b></p>")).isEqualTo("안녕 회의");
     }

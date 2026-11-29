@@ -59,7 +59,37 @@ final class MailAiText {
             text = text.substring(0, 80).trim();
         }
 
+        // 한국어 입력 뒤에 중국어·일본어가 오면 제안을 버림.
+        if (koreanTyped(typed) && otherScript(text)) {
+            return "";
+        }
+
         return text;
+    }
+
+    /** 이미 친 글에 한글이 있는지. */
+    private static boolean koreanTyped(String typed) {
+        if (typed == null) {
+            return false;
+        }
+
+        return typed.codePoints().anyMatch(MailAiText::hangul);
+    }
+
+    /** 한자, 히라가나, 가타카나가 있으면 다른 언어. */
+    private static boolean otherScript(String text) {
+        return text.codePoints().anyMatch(codePoint -> {
+            Character.UnicodeScript script = Character.UnicodeScript.of(codePoint);
+
+            return script == Character.UnicodeScript.HAN
+                    || script == Character.UnicodeScript.HIRAGANA
+                    || script == Character.UnicodeScript.KATAKANA;
+        });
+    }
+
+    /** 한글 음절인지. */
+    private static boolean hangul(int codePoint) {
+        return Character.UnicodeScript.of(codePoint) == Character.UnicodeScript.HANGUL;
     }
 
     /** HTML 태그를 공백으로 바꿔 모델에 넘길 본문. */

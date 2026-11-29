@@ -13,6 +13,7 @@ public class MailAiService {
     private static final String COMPLETE_SYSTEM = """
             너는 메일 자동완성이다. 사용자가 이미 친 글 뒤에 이어질 짧은 구절만 출력한다.
             이미 친 글은 반복하지 않는다. 설명, 따옴표, 줄바꿈 없이 한 구절만.
+            이미 친 글과 같은 언어로만 잇는다. 한국어 뒤에는 한국어만 출력한다.
             이어 쓸 말이 없으면 빈 문자열만 출력한다.
             """;
 
