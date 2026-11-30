@@ -24,6 +24,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -153,6 +154,16 @@ class AuthControllerTest {
   }
 
   /** 로그아웃 시 refresh cookie 삭제 (204 No Content) */
+  @Test
+  void withdraw_clearsRefreshCookie() throws Exception {
+    mockMvc
+        .perform(post("/api/auth/withdraw").with(jwt().jwt(token -> token.subject("sk4cks"))))
+        .andExpect(status().isNoContent());
+
+    verify(authService).withdraw(any());
+    verify(refreshTokenCookieService).clearRefreshToken(any());
+  }
+
   @Test
   void logout_clearsRefreshCookie() throws Exception {
     mockMvc.perform(post("/api/auth/logout")).andExpect(status().isNoContent());

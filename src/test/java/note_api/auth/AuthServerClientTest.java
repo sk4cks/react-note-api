@@ -9,6 +9,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestTemplate;
@@ -297,6 +298,54 @@ class AuthServerClientTest {
     assertThat(creds.mailAddress()).isEqualTo("sk4cks@note.local");
     assertThat(creds.password()).isEqualTo("secret");
     assertThat(creds.imapPort()).isEqualTo(993);
+    server.verify();
+  }
+
+  @Test
+  void getUser_readsAccountWithoutPassword() {
+    server
+        .expect(requestTo(AUTH_SERVER_BASE_URL + "/auth/users/sk4cks"))
+        .andExpect(method(HttpMethod.GET))
+        .andExpect(header("X-Internal-Api-Key", INTERNAL_API_KEY))
+        .andRespond(
+            withSuccess(
+                """
+                {"userSeq":1,"userId":"sk4cks","mailAddress":"sk4cks@note.local","authProvider":"LOCAL","status":"ACTIVE"}
+                """,
+                MediaType.APPLICATION_JSON));
+
+    var user = authServerClient.getUser("sk4cks");
+
+    assertThat(user.userId()).isEqualTo("sk4cks");
+    assertThat(user.mailAddress()).isEqualTo("sk4cks@note.local");
+    assertThat(user.authProvider()).isEqualTo("LOCAL");
+    server.verify();
+  }
+
+  @Test
+  void changePassword_postsCurrentAndNewPassword() {
+    server
+        .expect(requestTo(AUTH_SERVER_BASE_URL + "/auth/users/sk4cks/password"))
+        .andExpect(method(HttpMethod.POST))
+        .andExpect(header("X-Internal-Api-Key", INTERNAL_API_KEY))
+        .andExpect(content().json("{\"currentPassword\":\"old-pass\",\"newPassword\":\"new-pass\"}"))
+        .andRespond(withStatus(HttpStatus.NO_CONTENT));
+
+    authServerClient.changePassword("sk4cks", "old-pass", "new-pass");
+
+    server.verify();
+  }
+
+  @Test
+  void withdraw_postsInternalUserPath() {
+    server
+        .expect(requestTo(AUTH_SERVER_BASE_URL + "/auth/users/sk4cks/withdraw"))
+        .andExpect(method(HttpMethod.POST))
+        .andExpect(header("X-Internal-Api-Key", INTERNAL_API_KEY))
+        .andRespond(withStatus(HttpStatus.NO_CONTENT));
+
+    authServerClient.withdraw("sk4cks");
+
     server.verify();
   }
 

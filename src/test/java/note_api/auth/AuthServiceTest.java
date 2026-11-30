@@ -13,6 +13,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpHeaders;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.client.HttpClientErrorException;
@@ -166,5 +167,17 @@ class AuthServiceTest {
         .buildSocialPrepareRedirectUrl(
             "google", "s1", "challenge", "http://localhost:8080/oauth/callback");
     verify(httpServletResponse).sendRedirect(targetUrl);
+  }
+
+  @Test
+  void withdraw_usesJwtSubject() {
+    Jwt jwt = Jwt.withTokenValue("token")
+        .header("alg", "none")
+        .subject("sk4cks")
+        .build();
+
+    authService.withdraw(jwt);
+
+    verify(authServerClient).withdraw("sk4cks");
   }
 }

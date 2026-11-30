@@ -25,7 +25,10 @@ public class SecurityConfig {
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http.authorizeHttpRequests(request -> request
                 // SNS 온보딩은 임시 JWT가 있어야 하는 인증 경로.
-                .requestMatchers("/api/auth/onboarding-status", "/api/auth/social/complete").authenticated()
+                .requestMatchers(
+                        "/api/auth/onboarding-status",
+                        "/api/auth/social/complete",
+                        "/api/auth/withdraw").authenticated()
                 .requestMatchers("/api/auth/**", "/error").permitAll()
                 .requestMatchers("/api/**").authenticated()
                 .anyRequest().permitAll());

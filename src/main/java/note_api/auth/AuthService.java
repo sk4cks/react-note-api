@@ -129,6 +129,18 @@ public class AuthService {
         return body;
     }
 
+    /** 로그인 사용자의 메일함 삭제와 탈퇴. JWT sub가 userId. */
+    public void withdraw(Jwt jwt) {
+
+        String userId = jwt.getSubject();
+
+        if (!StringUtils.hasText(userId)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "user id missing");
+        }
+
+        authServerClient.withdraw(userId);
+    }
+
     /**
      * SNS 로그인 시작 — 브라우저를 Auth Server public URL의 prepare 로 302 redirect.
      * 프론트는 BFF {@code GET /api/auth/social/prepare/{provider}} 만 호출. Auth :9000 직접 호출 없음.

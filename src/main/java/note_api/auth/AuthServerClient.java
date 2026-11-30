@@ -253,6 +253,40 @@ public class AuthServerClient {
         }
     }
 
+    /** 계정 조회 — {@code GET /auth/users/{userId}} (internal). 비밀번호는 없음. */
+    public UserResponse getUser(String userId) {
+        ResponseEntity<UserResponse> response = restTemplate.exchange(
+                userPath(userId, ""),
+                HttpMethod.GET,
+                new HttpEntity<>(internalHeaders()),
+                UserResponse.class);
+        UserResponse body = response.getBody();
+
+        if (body == null || !StringUtils.hasText(body.userId())) {
+            throw new IllegalStateException("User missing in auth server response");
+        }
+
+        return body;
+    }
+
+    /** 로컬 비밀번호 변경 — {@code POST /auth/users/{userId}/password} (internal). */
+    public void changePassword(String userId, String currentPassword, String newPassword) {
+        restTemplate.exchange(
+                userPath(userId, "/password"),
+                HttpMethod.POST,
+                new HttpEntity<>(Map.of("currentPassword", currentPassword, "newPassword", newPassword), internalHeaders()),
+                Void.class);
+    }
+
+    /** 회원 탈퇴 — {@code POST /auth/users/{userId}/withdraw} (internal). 메일함 삭제 후 soft delete. */
+    public void withdraw(String userId) {
+        restTemplate.exchange(
+                userPath(userId, "/withdraw"),
+                HttpMethod.POST,
+                new HttpEntity<>(internalHeaders()),
+                Void.class);
+    }
+
     /** 개인 연락처 목록 — {@code GET /auth/users/{userId}/contacts}. */
     public List<ContactResponse> listContacts(String userId, String q) {
         return getList(userQueryUri(userId, "/contacts", q), new ParameterizedTypeReference<>() {});

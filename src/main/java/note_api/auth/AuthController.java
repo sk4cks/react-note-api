@@ -113,6 +113,15 @@ public class AuthController {
         return ResponseEntity.ok(withoutRefreshToken(tokens));
     }
 
+    /** 로그인 사용자 탈퇴. 메일함 삭제 후 refresh cookie 삭제. */
+    @PostMapping("/withdraw")
+    public ResponseEntity<Void> withdraw(@AuthenticationPrincipal Jwt jwt, HttpServletResponse response) {
+        authService.withdraw(jwt);
+        refreshTokenCookieService.clearRefreshToken(response);
+
+        return ResponseEntity.noContent().build();
+    }
+
     /** refresh cookie 삭제. */
     @PostMapping("/logout")
     public ResponseEntity<Void> logout(HttpServletResponse response) {
