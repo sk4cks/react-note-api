@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 로그인 계정 조회·비밀번호 변경. */
+/** 로그인 계정 조회·프로필 사진·비밀번호 변경. */
 @RestController
 @RequestMapping("/api/account")
 public class AccountController {
@@ -26,6 +26,21 @@ public class AccountController {
     @GetMapping
     public AccountResponse getAccount(@AuthenticationPrincipal Jwt jwt) {
         return accountService.getAccount(jwt);
+    }
+
+    /** 프로필 사진 조회. */
+    @GetMapping("/profile-image")
+    public ProfileImageResponse getProfileImage(@AuthenticationPrincipal Jwt jwt) {
+        return new ProfileImageResponse(accountService.getProfileImage(jwt));
+    }
+
+    /** 프로필 사진 저장. */
+    @PostMapping("/profile-image")
+    public ResponseEntity<Void> saveProfileImage(
+            @AuthenticationPrincipal Jwt jwt, @RequestBody ProfileImageResponse request) {
+        accountService.saveProfileImage(jwt, request == null ? "" : request.image());
+
+        return ResponseEntity.noContent().build();
     }
 
     /** 로컬 비밀번호 변경. */

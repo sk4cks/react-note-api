@@ -9,6 +9,7 @@ import note_api.auth.dto.TokenResponse;
 import note_api.auth.dto.UserIdAvailabilityResponse;
 import note_api.auth.dto.UserResponse;
 import note_api.common.exception.AuthServerException;
+import note_api.user.ProfileImageStore;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -34,10 +35,12 @@ import java.util.function.Supplier;
 public class AuthService {
 
     private final AuthServerClient authServerClient;
+    private final ProfileImageStore profileImageStore;
 
-    /** Auth Server 호출 클라이언트 주입. */
-    public AuthService(AuthServerClient authServerClient) {
+    /** Auth 호출과 프로필 사진 삭제 주입. */
+    public AuthService(AuthServerClient authServerClient, ProfileImageStore profileImageStore) {
         this.authServerClient = authServerClient;
+        this.profileImageStore = profileImageStore;
     }
 
     /**
@@ -129,7 +132,7 @@ public class AuthService {
         return body;
     }
 
-    /** 로그인 사용자의 메일함 삭제와 탈퇴. JWT sub가 userId. */
+    /** 사진 파일을 지운 뒤 메일함 삭제와 탈퇴. JWT sub가 userId. */
     public void withdraw(Jwt jwt) {
 
         String userId = jwt.getSubject();
@@ -138,6 +141,8 @@ public class AuthService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "user id missing");
         }
 
+        // 사진 삭제가 실패하면 계정은 그대로.
+        profileImageStore.delete(userId);
         authServerClient.withdraw(userId);
     }
 

@@ -6,9 +6,11 @@ import note_api.auth.dto.TokenExchangeRequest;
 import note_api.auth.dto.TokenResponse;
 import note_api.auth.dto.UserResponse;
 import note_api.common.exception.AuthServerException;
+import note_api.user.ProfileImageStore;
 import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -22,6 +24,7 @@ import java.nio.charset.StandardCharsets;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -41,6 +44,7 @@ class AuthServiceTest {
       new TokenResponse("access-1", "Bearer", 3600L, "refresh-1", "openid");
 
   @Mock private AuthServerClient authServerClient;
+  @Mock private ProfileImageStore profileImageStore;
   @Mock private HttpServletResponse httpServletResponse;
 
   @InjectMocks private AuthService authService;
@@ -178,6 +182,8 @@ class AuthServiceTest {
 
     authService.withdraw(jwt);
 
-    verify(authServerClient).withdraw("sk4cks");
+    InOrder order = inOrder(profileImageStore, authServerClient);
+    order.verify(profileImageStore).delete("sk4cks");
+    order.verify(authServerClient).withdraw("sk4cks");
   }
 }

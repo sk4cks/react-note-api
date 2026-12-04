@@ -12,15 +12,17 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.util.function.Supplier;
 
-/** 로그인 계정의 조회·비밀번호 변경. Auth 내부 API만 호출. */
+/** 로그인 계정의 조회·비밀번호 변경. 사진은 파일 경로 또는 파일 서버, 나머지는 Auth. */
 @Service
 public class AccountService {
 
     private final AuthServerClient authServerClient;
+    private final ProfileImageStore profileImageStore;
 
-    /** Auth Server 호출 클라이언트 주입. */
-    public AccountService(AuthServerClient authServerClient) {
+    /** Auth 호출과 프로필 사진 저장 주입. */
+    public AccountService(AuthServerClient authServerClient, ProfileImageStore profileImageStore) {
         this.authServerClient = authServerClient;
+        this.profileImageStore = profileImageStore;
     }
 
     /** JWT sub로 아이디·메일 주소·로그인 방식 조회. */
@@ -29,6 +31,16 @@ public class AccountService {
         UserResponse user = call(() -> authServerClient.getUser(userId(jwt)));
 
         return new AccountResponse(user.userId(), user.mailAddress(), user.authProvider());
+    }
+
+    /** 프로필 사진 data URL. 없으면 빈 문자열. */
+    public String getProfileImage(Jwt jwt) {
+        return profileImageStore.readDataUrl(userId(jwt));
+    }
+
+    /** 프로필 사진 저장. 빈 값이면 파일 삭제. */
+    public void saveProfileImage(Jwt jwt, String image) {
+        profileImageStore.save(userId(jwt), image);
     }
 
     /** 로컬 계정 비밀번호 변경. SNS는 Auth가 거절. */
