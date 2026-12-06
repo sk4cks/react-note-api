@@ -9,7 +9,7 @@ import note_api.auth.dto.TokenResponse;
 import note_api.auth.dto.UserIdAvailabilityResponse;
 import note_api.auth.dto.UserResponse;
 import note_api.common.exception.AuthServerException;
-import note_api.user.ProfileImageStore;
+import note_api.user.AccountService;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -35,12 +35,12 @@ import java.util.function.Supplier;
 public class AuthService {
 
     private final AuthServerClient authServerClient;
-    private final ProfileImageStore profileImageStore;
+    private final AccountService accountService;
 
     /** Auth 호출과 프로필 사진 삭제 주입. */
-    public AuthService(AuthServerClient authServerClient, ProfileImageStore profileImageStore) {
+    public AuthService(AuthServerClient authServerClient, AccountService accountService) {
         this.authServerClient = authServerClient;
-        this.profileImageStore = profileImageStore;
+        this.accountService = accountService;
     }
 
     /**
@@ -142,7 +142,7 @@ public class AuthService {
         }
 
         // 사진 삭제가 실패하면 계정은 그대로.
-        profileImageStore.delete(userId);
+        accountService.deleteProfileImage(userId);
         authServerClient.withdraw(userId);
     }
 

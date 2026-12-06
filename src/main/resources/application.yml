@@ -22,8 +22,8 @@ app:
     model: ${AI_MODEL:gpt-4o-mini}
     # 발송 성공 메일을 사용자별 jsonl로 남기는 디렉터리.
     train-dir: ${AI_TRAIN_DIR:${user.home}/mail-ai-data}
-  # 로컬은 디렉터리(/Users/sk4cks/files). 클러스터는 파일 서버 주소. 사진은 profile-image 하위.
-  file-server-url: ${FILE_SERVER_URL:${user.home}/files}
+  # 프로필 사진 루트. 사진은 profile-image 하위. 로컬 기본은 사용자 홈/files.
+  file-dir: ${FILE_DIR:${user.home}/files}
   mail:
     # 로컬·k8s 모두 Mailcow IMAP. Gmail로 바꾸려면 MAIL_PROVIDER=gmail.
     provider: ${MAIL_PROVIDER:imap}
@@ -39,6 +39,20 @@ app:
       max-age-days: 30
 
 spring:
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/notedb}
+    username: ${SPRING_DATASOURCE_USERNAME:note}
+    password: ${SPRING_DATASOURCE_PASSWORD:}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+      naming:
+        physical-strategy: org.hibernate.boot.model.naming.PhysicalNamingStrategyStandardImpl
+    open-in-view: false
+    properties:
+      hibernate:
+        default_schema: note
+        globally_quoted_identifiers: true
   security:
     oauth2:
       resourceserver:

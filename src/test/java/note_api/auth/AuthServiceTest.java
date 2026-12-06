@@ -6,7 +6,7 @@ import note_api.auth.dto.TokenExchangeRequest;
 import note_api.auth.dto.TokenResponse;
 import note_api.auth.dto.UserResponse;
 import note_api.common.exception.AuthServerException;
-import note_api.user.ProfileImageStore;
+import note_api.user.AccountService;
 import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -44,7 +44,7 @@ class AuthServiceTest {
       new TokenResponse("access-1", "Bearer", 3600L, "refresh-1", "openid");
 
   @Mock private AuthServerClient authServerClient;
-  @Mock private ProfileImageStore profileImageStore;
+  @Mock private AccountService accountService;
   @Mock private HttpServletResponse httpServletResponse;
 
   @InjectMocks private AuthService authService;
@@ -182,8 +182,8 @@ class AuthServiceTest {
 
     authService.withdraw(jwt);
 
-    InOrder order = inOrder(profileImageStore, authServerClient);
-    order.verify(profileImageStore).delete("sk4cks");
+    InOrder order = inOrder(accountService, authServerClient);
+    order.verify(accountService).deleteProfileImage("sk4cks");
     order.verify(authServerClient).withdraw("sk4cks");
   }
 }

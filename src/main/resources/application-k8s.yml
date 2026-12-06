@@ -3,6 +3,9 @@ spring:
   config:
     activate:
       on-profile: k8s
+  datasource:
+    url: jdbc:postgresql://postgres:5432/notedb
+    username: note
   security:
     oauth2:
       resourceserver:

@@ -13,8 +13,12 @@ public enum ErrorCode {
     MAIL_ATTACHMENT_FILENAME(HttpStatus.BAD_REQUEST, "첨부파일 이름이 없습니다."),
     MAIL_MESSAGE_NOT_FOUND(HttpStatus.NOT_FOUND, "Message not found: %s"),
     MAIL_ATTACHMENT_NOT_FOUND(HttpStatus.NOT_FOUND, "Attachment not found: %s"),
+    FILE_INVALID(HttpStatus.BAD_REQUEST, "파일 경로가 올바르지 않습니다"),
+    FILE_NOT_FOUND(HttpStatus.NOT_FOUND, "파일 행이 없습니다"),
+    FILE_GROUP_NOT_FOUND(HttpStatus.NOT_FOUND, "파일 그룹이 없습니다"),
+    USER_NOT_FOUND(HttpStatus.NOT_FOUND, "계정이 없습니다"),
+    FILE_STORE(HttpStatus.INTERNAL_SERVER_ERROR, "%s"),
     PROFILE_IMAGE_INVALID(HttpStatus.BAD_REQUEST, "프로필 사진은 jpeg, png, webp만 등록할 수 있습니다"),
-    PROFILE_IMAGE_STORE(HttpStatus.INTERNAL_SERVER_ERROR, "%s"),
     AI_NOT_CONFIGURED(HttpStatus.SERVICE_UNAVAILABLE, "AI API 키가 없습니다. AI_API_KEY를 설정해 주세요."),
     AI_UPSTREAM(HttpStatus.BAD_GATEWAY, "AI 응답을 받지 못했습니다.");
 
