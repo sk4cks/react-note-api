@@ -46,7 +46,7 @@ class AccountServiceTest {
         when(fileService.replaceActive(7L, "profile-image/sk4cks.jpg", "face.png", "image/jpeg", 3, 3L))
                 .thenReturn("");
 
-        service.save(jwt, new AccountSaveRequest("data:image/jpeg;base64,aaaa", "face.png", null, null));
+        service.save(jwt, new AccountSaveRequest("data:image/jpeg;base64,aaaa", "face.png", null, null, false));
 
         assertThat(dir.resolve("profile-image/sk4cks.jpg")).isRegularFile();
         assertThat(service.getProfileImage(jwt)).isEqualTo("data:image/jpeg;base64,aaaa");

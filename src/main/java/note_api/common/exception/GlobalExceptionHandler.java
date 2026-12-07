@@ -11,6 +11,7 @@ import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -51,6 +52,18 @@ public class GlobalExceptionHandler {
                 .body(new ValidationErrorResponse("VALIDATION_FAILED", message, errors));
     }
 
+    /** 상태 예외의 사유를 message로 반환. */
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<ErrorResponse> handleStatus(ResponseStatusException ex) {
+
+        String message = StringUtils.hasText(ex.getReason())
+                ? ex.getReason()
+                : "요청을 처리하지 못했습니다.";
+
+        return ResponseEntity.status(ex.getStatusCode())
+                .body(new ErrorResponse("REQUEST_FAILED", message));
+    }
+
     /** 기본 "공백일 수 없습니다" 대신 어느 칸인지 밝히는 메시지. */
     private static String describeFieldError(FieldError fieldError) {
         String raw = fieldError.getDefaultMessage();
@@ -60,6 +73,26 @@ public class GlobalExceptionHandler {
         }
 
         return blankMessage(fieldError.getField());
+    }
+
+    /** 남아 있는 Auth 영문 실패를 화면 문구로 바꿈. */
+    private static String readableAuthMessage(String message) {
+
+        if (message.startsWith("Mailcow API unavailable")) {
+            return "메일 서버에 연결하지 못했습니다.";
+        }
+
+        return message;
+    }
+
+    /** 메시지가 없는 Auth 코드의 화면 문구. */
+    private static String authMessage(String code) {
+
+        return switch (code) {
+            case "INVALID_CREDENTIALS" -> "현재 비밀번호가 올바르지 않습니다.";
+            case "MAILCOW_ERROR" -> "메일 서버 처리에 실패했습니다.";
+            default -> "요청을 처리하지 못했습니다.";
+        };
     }
 
     /** Bean Validation 기본 공백 문구인지 확인. */
@@ -112,7 +145,7 @@ public class GlobalExceptionHandler {
         body.put("error", resolved != null ? resolved.getReasonPhrase() : "Error");
         body.put("path", request.getRequestURI());
 
-        // Auth가 준 JSON의 code/message를 프론트가 그대로 쓰게 복사.
+        // Auth code·message 복사. 영문 실패는 화면 문구로 바꿈.
         if (StringUtils.hasText(ex.getResponseBody())) {
             try {
                 JsonNode node = objectMapper.readTree(ex.getResponseBody());
@@ -120,12 +153,19 @@ public class GlobalExceptionHandler {
                     body.put("code", node.get("code").asText());
                 }
                 if (node.hasNonNull("message")) {
-                    body.put("message", node.get("message").asText());
+                    body.put("message", readableAuthMessage(node.get("message").asText()));
+                }
+                if (node.hasNonNull("code") && !body.containsKey("message")) {
+                    body.put("message", authMessage(node.get("code").asText()));
                 }
 
             } catch (Exception ignored) {
                 body.put("message", ex.getResponseBody());
             }
+        }
+
+        if (!body.containsKey("message")) {
+            body.put("message", "요청을 처리하지 못했습니다.");
         }
 
         return ResponseEntity.status(statusCode).body(body);

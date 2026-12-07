@@ -2,6 +2,7 @@ package note_api.user;
 
 import note_api.auth.AuthServerClient;
 import note_api.auth.dto.UserResponse;
+import note_api.common.PasswordRules;
 import note_api.common.constants.DelYn;
 import note_api.common.exception.ApiException;
 import note_api.common.exception.AuthServerException;
@@ -61,12 +62,12 @@ public class AccountService {
         return new AccountResponse(user.userId(), user.mailAddress(), user.authProvider());
     }
 
-    /** 입력된 사진과 비밀번호 저장. 빈 값은 유지. */
+    /** 입력된 사진과 비밀번호 저장. 빈 사진은 유지. removeImage면 사진 삭제. */
     @Transactional
     public void save(Jwt jwt, AccountSaveRequest request) {
 
         AccountSaveRequest body = request == null
-                ? new AccountSaveRequest(null, null, null, null)
+                ? new AccountSaveRequest(null, null, null, null, false)
                 : request;
         String userId = userId(jwt);
         String currentPassword = body.currentPassword() == null ? "" : body.currentPassword();
@@ -78,12 +79,18 @@ public class AccountService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "비밀번호를 입력해 주세요.");
         }
 
-        if (passwordTouched && (newPassword.length() < 4 || newPassword.length() > 100)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "비밀번호는 4자 이상 100자 이하여야 합니다.");
+        // 8자 이상, 영문·숫자·특수문자.
+        if (passwordTouched && !PasswordRules.matches(newPassword)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, PasswordRules.MESSAGE);
         }
+
+        String removedPath = "";
 
         if (StringUtils.hasText(image)) {
             saveProfileImage(userId, image, body.originName());
+
+        } else if (body.removeImage()) {
+            removedPath = clearProfileImage(userId);
         }
 
         if (passwordTouched) {
@@ -92,6 +99,11 @@ public class AccountService {
 
                 return Boolean.TRUE;
             });
+        }
+
+        // 비밀번호 변경이 실패한 트랜잭션이면 파일 행이 되돌아가므로 바이트는 그 다음에 삭제.
+        if (StringUtils.hasText(removedPath)) {
+            fileStore.delete(removedPath);
         }
     }
 
@@ -161,21 +173,34 @@ public class AccountService {
     @Transactional
     public void deleteProfileImage(String userId) {
 
+        String path = clearProfileImage(userId);
+
+        if (StringUtils.hasText(path)) {
+            fileStore.delete(path);
+        }
+    }
+
+    /** 프로필 파일 행 삭제. 지울 바이트 경로를 반환. 그룹 순번은 유지. */
+    private String clearProfileImage(String userId) {
+
         if (!allowedUserId(userId)) {
-            return;
+            return "";
         }
 
         ProfileLink group = requireUser(userId);
 
         if (group.fileGroupSeq() == null) {
-            return;
+            return "";
         }
 
-        fileService.findActive(group.fileGroupSeq())
+        String path = fileService.findActive(group.fileGroupSeq())
                 .map(StoredFile::filePath)
                 .filter(StringUtils::hasText)
-                .ifPresent(fileStore::delete);
+                .orElse("");
+
         fileService.deleteActive(group.fileGroupSeq(), group.userSeq());
+
+        return path;
     }
 
     /** 프로필 파일 그룹이 없으면 생성 후 계정에 저장. */

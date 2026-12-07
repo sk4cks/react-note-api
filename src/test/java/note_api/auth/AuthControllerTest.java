@@ -87,7 +87,7 @@ class AuthControllerTest {
         .perform(
             post("/api/auth/register")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"userId\":\"sk4cks\",\"password\":\"1234\"}"))
+                .content("{\"userId\":\"sk4cks\",\"password\":\"abcd1234!\"}"))
         .andExpect(status().isCreated())
         .andExpect(jsonPath("$.userId").value("sk4cks"))
         .andExpect(jsonPath("$.mailAddress").value("sk4cks@note.local"));
@@ -99,7 +99,7 @@ class AuthControllerTest {
         .perform(
             post("/api/auth/register")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"userId\":\"bad-id!\",\"password\":\"1234\"}"))
+                .content("{\"userId\":\"bad-id!\",\"password\":\"abcd1234!\"}"))
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
         .andExpect(jsonPath("$.message").value("아이디는 영문, 숫자, 밑줄만 사용할 수 있습니다"))
