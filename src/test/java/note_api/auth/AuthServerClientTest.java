@@ -323,6 +323,20 @@ class AuthServerClientTest {
   }
 
   @Test
+  void checkPassword_postsCurrentPassword() {
+    server
+        .expect(requestTo(AUTH_SERVER_BASE_URL + "/auth/users/sk4cks/password/check"))
+        .andExpect(method(HttpMethod.POST))
+        .andExpect(header("X-Internal-Api-Key", INTERNAL_API_KEY))
+        .andExpect(content().json("{\"currentPassword\":\"old-pass\"}"))
+        .andRespond(withStatus(HttpStatus.NO_CONTENT));
+
+    authServerClient.checkPassword("sk4cks", "old-pass");
+
+    server.verify();
+  }
+
+  @Test
   void changePassword_postsCurrentAndNewPassword() {
     server
         .expect(requestTo(AUTH_SERVER_BASE_URL + "/auth/users/sk4cks/password"))

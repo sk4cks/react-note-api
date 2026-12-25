@@ -18,13 +18,19 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.client.HttpStatusCodeException;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.ArrayList;
 import java.util.Base64;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** 로그인 계정의 조회·비밀번호 변경·프로필 사진. 계정 정보는 Auth, 사진은 공통 파일 저장. */
+/** 로그인 계정의 조회·비밀번호 변경·프로필 사진·서명. 계정 정보는 Auth, 사진은 공통 파일 저장. */
 @Service
 public class AccountService {
 
@@ -33,8 +39,13 @@ public class AccountService {
     private static final int MAX_CHARS = 300_000;
     private static final int MAX_BYTES = 200_000;
 
+    private static final int MAX_SIGNATURES = 10;
+    private static final int MAX_SIGNATURE_NAME = 40;
+    private static final int MAX_SIGNATURE_BODY = 200_000;
+
     private final AuthServerClient authServerClient;
     private final SysUserProfileRepository sysUserProfileRepository;
+    private final SysMailSignatureRepository sysMailSignatureRepository;
     private final FileStore fileStore;
     private final FileService fileService;
 
@@ -46,10 +57,12 @@ public class AccountService {
     public AccountService(
             AuthServerClient authServerClient,
             SysUserProfileRepository sysUserProfileRepository,
+            SysMailSignatureRepository sysMailSignatureRepository,
             FileStore fileStore,
             FileService fileService) {
         this.authServerClient = authServerClient;
         this.sysUserProfileRepository = sysUserProfileRepository;
+        this.sysMailSignatureRepository = sysMailSignatureRepository;
         this.fileStore = fileStore;
         this.fileService = fileService;
     }
@@ -62,48 +75,182 @@ public class AccountService {
         return new AccountResponse(user.userId(), user.mailAddress(), user.authProvider());
     }
 
-    /** 입력된 사진과 비밀번호 저장. 빈 사진은 유지. removeImage면 사진 삭제. */
-    @Transactional
-    public void save(Jwt jwt, AccountSaveRequest request) {
+    /** 계정 서명 목록. 사용 중인 서명만 active. */
+    @Transactional(readOnly = true)
+    public List<SignatureResponse> getSignatures(Jwt jwt) {
 
-        AccountSaveRequest body = request == null
-                ? new AccountSaveRequest(null, null, null, null, false)
+        return listSignatures(requireAccount(userId(jwt)));
+    }
+
+    /** 서명 목록 저장. */
+    @Transactional
+    public void saveSignatures(Jwt jwt, List<SignatureSaveRequest> signatures) {
+
+        replaceSignatures(requireAccount(userId(jwt)), signatures == null ? List.of() : signatures);
+    }
+
+    /** 현재 비밀번호 확인. 저장 확인 전에 호출. */
+    public void checkPassword(Jwt jwt, PasswordCheckRequest request) {
+
+        String currentPassword = request == null || request.currentPassword() == null
+                ? ""
+                : request.currentPassword();
+
+        if (!StringUtils.hasText(currentPassword)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "현재 비밀번호를 입력해 주세요.");
+        }
+
+        String userId = userId(jwt);
+        call(() -> {
+            authServerClient.checkPassword(userId, currentPassword);
+
+            return Boolean.TRUE;
+        });
+    }
+
+    /** 프로필 사진 저장. image가 있으면 저장, removeImage면 삭제. */
+    @Transactional
+    public void saveProfile(Jwt jwt, ProfileImageSaveRequest request) {
+
+        ProfileImageSaveRequest body = request == null
+                ? new ProfileImageSaveRequest(null, null, false)
                 : request;
         String userId = userId(jwt);
+        String image = body.image() == null ? "" : body.image().trim();
+
+        if (StringUtils.hasText(image)) {
+            saveProfileImage(userId, image, body.originName());
+            return;
+        }
+
+        if (!body.removeImage()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "저장할 사진이 없습니다.");
+        }
+
+        String removedPath = clearProfileImage(userId);
+
+        if (StringUtils.hasText(removedPath)) {
+            fileStore.delete(removedPath);
+        }
+    }
+
+    /** 현재 비밀번호 확인 후 계정·메일함 비밀번호 변경. */
+    public void savePassword(Jwt jwt, AccountPasswordSaveRequest request) {
+
+        AccountPasswordSaveRequest body = request == null
+                ? new AccountPasswordSaveRequest(null, null)
+                : request;
         String currentPassword = body.currentPassword() == null ? "" : body.currentPassword();
         String newPassword = body.newPassword() == null ? "" : body.newPassword();
-        String image = body.image() == null ? "" : body.image().trim();
-        boolean passwordTouched = StringUtils.hasText(currentPassword) || StringUtils.hasText(newPassword);
 
-        if (passwordTouched && (!StringUtils.hasText(currentPassword) || !StringUtils.hasText(newPassword))) {
+        if (!StringUtils.hasText(currentPassword) || !StringUtils.hasText(newPassword)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "비밀번호를 입력해 주세요.");
         }
 
         // 8자 이상, 영문·숫자·특수문자.
-        if (passwordTouched && !PasswordRules.matches(newPassword)) {
+        if (!PasswordRules.matches(newPassword)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, PasswordRules.MESSAGE);
         }
 
-        String removedPath = "";
+        String userId = userId(jwt);
+        call(() -> {
+            authServerClient.changePassword(userId, currentPassword, newPassword);
 
-        if (StringUtils.hasText(image)) {
-            saveProfileImage(userId, image, body.originName());
+            return Boolean.TRUE;
+        });
+    }
 
-        } else if (body.removeImage()) {
-            removedPath = clearProfileImage(userId);
+    /** 계정의 서명 목록. 사용 중인 서명만 active. */
+    private List<SignatureResponse> listSignatures(SysUserProfile account) {
+
+        List<SignatureResponse> signatures = new ArrayList<>();
+
+        for (SysMailSignature row : sysMailSignatureRepository
+                .findByUserSeqAndDelYnOrderBySignatureSeqAsc(account.getUserSeq(), DelYn.N)) {
+            signatures.add(new SignatureResponse(
+                    row.getSignatureSeq(),
+                    row.getSignatureName(),
+                    row.getSignatureBody(),
+                    row.isActive()));
         }
 
-        if (passwordTouched) {
-            call(() -> {
-                authServerClient.changePassword(userId, currentPassword, newPassword);
+        return signatures;
+    }
 
-                return Boolean.TRUE;
-            });
+    /** 서명 목록 저장. 빠진 서명은 삭제하고, active 하나면 그 행을 사용으로 표시. */
+    private void replaceSignatures(SysUserProfile user, List<SignatureSaveRequest> signatures) {
+
+        if (signatures.size() > MAX_SIGNATURES) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "서명은 10개까지 추가할 수 있습니다.");
         }
 
-        // 비밀번호 변경이 실패한 트랜잭션이면 파일 행이 되돌아가므로 바이트는 그 다음에 삭제.
-        if (StringUtils.hasText(removedPath)) {
-            fileStore.delete(removedPath);
+        long activeCount = signatures.stream().filter(SignatureSaveRequest::active).count();
+
+        if (activeCount > 1) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "사용할 서명은 하나만 고를 수 있습니다.");
+        }
+
+        List<SysMailSignature> stored = sysMailSignatureRepository
+                .findByUserSeqAndDelYnOrderBySignatureSeqAsc(user.getUserSeq(), DelYn.N);
+        Map<Long, SysMailSignature> bySeq = new LinkedHashMap<>();
+
+        for (SysMailSignature row : stored) {
+            bySeq.put(row.getSignatureSeq(), row);
+        }
+
+        Set<Long> kept = new HashSet<>();
+
+        // 유일 인덱스 때문에 사용 표시를 먼저 모두 해제.
+        for (SysMailSignature row : stored) {
+            row.assignActive(false, user.getUserSeq());
+        }
+
+        sysMailSignatureRepository.flush();
+
+        for (SignatureSaveRequest item : signatures) {
+            String name = item.name() == null ? "" : item.name().trim();
+            String body = item.body() == null ? "" : item.body().trim();
+
+            if (!StringUtils.hasText(name)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "서명 이름을 입력해 주세요.");
+            }
+
+            if (name.length() > MAX_SIGNATURE_NAME) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "서명 이름은 40자까지 입력할 수 있습니다.");
+            }
+
+            if (!StringUtils.hasText(body)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "서명을 입력해 주세요.");
+            }
+
+            if (body.length() > MAX_SIGNATURE_BODY) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "서명이 너무 깁니다.");
+            }
+
+            SysMailSignature row;
+
+            if (item.signatureSeq() == null) {
+                row = sysMailSignatureRepository.save(
+                        SysMailSignature.create(user.getUserSeq(), name, body, user.getUserSeq()));
+
+            } else {
+                row = bySeq.get(item.signatureSeq());
+
+                if (row == null) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "서명을 찾지 못했습니다.");
+                }
+
+                row.update(name, body, user.getUserSeq());
+                kept.add(row.getSignatureSeq());
+            }
+
+            row.assignActive(item.active(), user.getUserSeq());
+        }
+
+        for (SysMailSignature row : stored) {
+            if (!kept.contains(row.getSignatureSeq())) {
+                row.softDelete(user.getUserSeq());
+            }
         }
     }
 

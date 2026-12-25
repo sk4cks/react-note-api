@@ -269,6 +269,15 @@ public class AuthServerClient {
         return body;
     }
 
+    /** 현재 비밀번호 확인 — {@code POST /auth/users/{userId}/password/check} (internal). */
+    public void checkPassword(String userId, String currentPassword) {
+        restTemplate.exchange(
+                userPath(userId, "/password/check"),
+                HttpMethod.POST,
+                new HttpEntity<>(Map.of("currentPassword", currentPassword), internalHeaders()),
+                Void.class);
+    }
+
     /** 로컬 비밀번호 변경 — {@code POST /auth/users/{userId}/password} (internal). */
     public void changePassword(String userId, String currentPassword, String newPassword) {
         restTemplate.exchange(
