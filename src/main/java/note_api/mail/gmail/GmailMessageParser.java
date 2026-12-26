@@ -1,6 +1,7 @@
 package note_api.mail.gmail;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import note_api.mail.MailPreviewText;
 import note_api.mail.dto.MailAttachmentDto;
 import note_api.mail.dto.MailMessageDetailDto;
 import note_api.mail.dto.MailMessageSummaryDto;
@@ -31,10 +32,10 @@ final class GmailMessageParser {
         HeaderValues headers = extractHeaders(latestMessage.path("payload"));
         ParsedFrom parsedFrom = parseFrom(headers.from());
         boolean unread = hasUnreadMessage(thread.path("messages"));
-        String preview = thread.path("snippet").asText("");
+        String preview = MailPreviewText.compactHtml(thread.path("snippet").asText(""));
 
         if (!StringUtils.hasText(preview)) {
-            preview = latestMessage.path("snippet").asText("");
+            preview = MailPreviewText.compactHtml(latestMessage.path("snippet").asText(""));
         }
 
         return new MailMessageSummaryDto(
@@ -71,7 +72,7 @@ final class GmailMessageParser {
                 headers.cc(),
                 headers.bcc(),
                 headers.subject(),
-                body.path("snippet").asText(""),
+                MailPreviewText.compactHtml(body.path("snippet").asText("")),
                 bodyContent.body(),
                 bodyContent.contentType(),
                 formatDate(body.path("internalDate").asText(null), headers.date()),

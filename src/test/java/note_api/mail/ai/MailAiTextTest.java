@@ -37,7 +37,7 @@ class MailAiTextTest {
 
         assertThat(MailAiText.subjectOf(raw)).isEqualTo("반갑습니다");
         assertThat(MailAiText.bodyOf(raw)).isEqualTo("안녕하세요. 만나서 반갑습니다.");
-        assertThat(MailAiText.completeBody(MailAiText.bodyOf(raw))).isTrue();
+        assertThat(MailAiText.usableBody(MailAiText.bodyOf(raw))).isTrue();
     }
 
     @Test
@@ -59,12 +59,13 @@ class MailAiTextTest {
 
         assertThat(MailAiText.subjectOf(raw)).isEqualTo("다듬어진 메시지");
         assertThat(MailAiText.bodyOf(raw)).isEqualTo("안녕하세요. 고맙습니다.");
-        assertThat(MailAiText.usableBody("계정과 비밀번호를 설명합니다. 본문: 안녕하세요.")).isFalse();
     }
 
     @Test
-    void rejectsBodyStartingMidSentence() {
-        assertThat(MailAiText.completeBody("지만, 이번에 만나서 반갑습니다. 알려주시기 바랍니다.")).isFalse();
-        assertThat(MailAiText.completeBody("제 오늘도 좋은 하루 보내세요.")).isFalse();
+    void acceptsDraftWithoutGreetingOrFixedEnding() {
+        assertThat(MailAiText.usableBody("안녕하세요, 오늘 날씨가 좋으셨나요?")).isTrue();
+        assertThat(MailAiText.usableBody("지만, 이번에 만나서 반갑습니다. 알려주시기 바랍니다.")).isTrue();
+        assertThat(MailAiText.usableBody("")).isFalse();
+        assertThat(MailAiText.usableBody("계정과 비밀번호를 설명합니다. 본문: 안녕하세요.")).isFalse();
     }
 }

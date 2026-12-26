@@ -928,14 +928,13 @@ public class ImapMailProvider implements MailProvider {
         return addresses[0].toString();
     }
 
-    /** 목록 preview용. 공백 압축 후 최대 120자. */
+    /** 목록 preview용. 최대 120자. */
     private static String previewOf(String body) {
         if (!StringUtils.hasText(body)) {
             return "";
         }
-        String compact = body.replaceAll("\\s+", " ").trim();
 
-        return compact.length() <= 120 ? compact : compact.substring(0, 120);
+        return body.length() <= 120 ? body : body.substring(0, 120);
     }
 
     /** Date → ISO-8601 offset datetime. null이면 현재 시각. */

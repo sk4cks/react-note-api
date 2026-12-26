@@ -143,4 +143,30 @@ class GmailMessageParserTest {
         assertThat(detail.from()).isEqualTo("Unknown");
         assertThat(detail.fromEmail()).isEmpty();
     }
+
+    /** snippet의 nbsp 엔티티를 풀어 미리보기로 내리는 변환. */
+    @Test
+    void toDetail_decodesSnippetEntities() throws Exception {
+        MailMessageDetailDto detail =
+                parser.toDetail(
+                        objectMapper.readTree(
+                                """
+                                {
+                                  "id": "msg-3",
+                                  "threadId": "thread-3",
+                                  "snippet": "안녕하세요.&nbsp;오늘&nbsp;하루도",
+                                  "labelIds": ["INBOX"],
+                                  "payload": {
+                                    "headers": [
+                                      {"name": "From", "value": "Alice <alice@example.com>"},
+                                      {"name": "Subject", "value": "Hi"}
+                                    ],
+                                    "mimeType": "text/plain",
+                                    "body": {"data": "SGVsbG8"}
+                                  }
+                                }
+                                """));
+
+        assertThat(detail.preview()).isEqualTo("안녕하세요. 오늘 하루도");
+    }
 }

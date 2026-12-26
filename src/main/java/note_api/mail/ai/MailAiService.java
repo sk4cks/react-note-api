@@ -22,8 +22,7 @@ public class MailAiService {
             질문이면 그 질문에 답한다. 메일 형식으로 바꾸지 않는다.
             메일 작성, 고쳐 쓰기, 제목이나 본문을 부탁할 때만 설명 없이 이 형식만 출력한다.
             제목: 한 줄
-            본문: 안녕하세요로 시작해 마침표로 끝나는 완전한 문장
-            본문을 지만, 그리고, 그래서, 그러나, 그런데로 시작하지 않는다.
+            본문: 부탁한 메일 본문. 본문 안에 제목: 이나 본문: 을 다시 쓰지 않는다.
             """;
 
     private static final String EDIT_SYSTEM = """
@@ -35,10 +34,10 @@ public class MailAiService {
             """;
 
     private static final String REPAIR_SYSTEM = """
-            너는 메일 작성 도우미다. 잘린 답은 버리고 메일을 처음부터 다시 쓴다.
+            너는 메일 작성 도우미다. 비었거나 라벨이 남은 답은 버리고 메일을 처음부터 다시 쓴다.
             설명 없이 이 형식만 출력한다.
             제목: 한 줄
-            본문: 안녕하세요로 시작하는 완전한 문장. 마침표로 끝낸다.
+            본문: 부탁한 메일 본문. 본문 안에 제목: 이나 본문: 을 다시 쓰지 않는다.
             """;
 
     private static final int CHAT_TOKENS = 400;
@@ -114,13 +113,13 @@ public class MailAiService {
             return new MailAiChatResponse(reply, "", reply);
         }
 
-        // 새 메일은 인사로 시작하는 본문만 통과. 한 번 재작성.
-        if (!MailAiText.completeBody(MailAiText.bodyOf(reply))) {
+        // 본문이 비었거나 라벨이 남으면 한 번 재작성.
+        if (!MailAiText.usableBody(MailAiText.bodyOf(reply))) {
             reply = rewrite(asked, reply);
         }
 
-        if (!MailAiText.completeBody(MailAiText.bodyOf(reply))) {
-            return new MailAiChatResponse("메일에 넣을 만큼 완전한 문장이 아닙니다. 다시 보내 주세요.", "", "");
+        if (!MailAiText.usableBody(MailAiText.bodyOf(reply))) {
+            return new MailAiChatResponse("메일 초안을 만들지 못했습니다. 다시 보내 주세요.", "", "");
         }
 
         return draftResponse(reply, MailAiText.plain(request.subject()));
@@ -142,7 +141,7 @@ public class MailAiService {
                 tail(MailAiText.plain(request.body()), 1500));
     }
 
-    /** 화면 메일 수정 결과. 본문이 짧거나 라벨이 남으면 넣기 값 생략. */
+    /** 화면 메일 수정 결과. 본문이 없거나 라벨이 남으면 넣기 값 생략. */
     private MailAiChatResponse edited(String asked, MailAiChatRequest request, String reply) {
         // 한 번 실패하면 화면 메일만 다시 수정.
         if (!MailAiText.usableBody(MailAiText.bodyOf(reply))) {
@@ -150,7 +149,7 @@ public class MailAiService {
         }
 
         if (!MailAiText.usableBody(MailAiText.bodyOf(reply))) {
-            return new MailAiChatResponse("지금 메일을 깔끔히 고치지 못했습니다. 다시 부탁해 주세요.", "", "");
+            return new MailAiChatResponse("지금 메일을 고치지 못했습니다. 다시 부탁해 주세요.", "", "");
         }
 
         return draftResponse(reply, MailAiText.plain(request.subject()));
@@ -172,6 +171,7 @@ public class MailAiService {
 
     /** 엉킨 수정 답 재작성. */
     private String rewriteEdit(String asked, MailAiChatRequest request, String broken) {
+
         String prompt = screenMail(request, true) + """
                 부탁: %s
                 버린 답:
@@ -182,13 +182,14 @@ public class MailAiService {
         return mailAiClient.chat(EDIT_SYSTEM, List.of(new MailAiMessage("user", prompt)), CHAT_TOKENS, REPAIR_TEMPERATURE).trim();
     }
 
-    /** 잘린 새 메일 본문 재작성. */
+    /** 본문이 비었거나 라벨이 남은 새 메일 재작성. */
     private String rewrite(String asked, String broken) {
+
         String prompt = """
                 부탁: %s
                 버린 답:
                 %s
-                문장 중간부터 시작했다. 버리고 형식대로 처음부터 다시 써라.
+                본문이 비었거나 라벨이 남았다. 버리고 형식대로 처음부터 다시 써라.
                 """.formatted(asked, broken);
 
         return mailAiClient.chat(REPAIR_SYSTEM, List.of(new MailAiMessage("user", prompt)), CHAT_TOKENS, REPAIR_TEMPERATURE).trim();

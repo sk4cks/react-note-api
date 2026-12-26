@@ -40,6 +40,15 @@ class ImapMimeReaderTest {
     }
 
     @Test
+    void preview_decodesNbspEntities() throws Exception {
+        MimeMessage message = roundTrip(new SendMailRequest(
+                "to@example.com", "Hi", "<p>안녕하세요.&nbsp;오늘&nbsp;하루도</p>"));
+
+        assertThat(ImapMimeReader.previewText(message)).isEqualTo("안녕하세요. 오늘 하루도");
+        assertThat(ImapMimeReader.read(message).preview()).isEqualTo("안녕하세요. 오늘 하루도");
+    }
+
+    @Test
     void read_restoresInlineImageAsDataUrl() throws Exception {
         MimeMessage message = roundTrip(new SendMailRequest(
                 "to@example.com", "Hi", "<p><img src=\"data:image/png;base64," + PNG_BASE64 + "\"></p>"));

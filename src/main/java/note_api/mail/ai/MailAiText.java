@@ -15,12 +15,6 @@ final class MailAiText {
     /** 본문 뒤에 다시 나온 제목 라벨. 그 앞까지만 본문. */
     private static final Pattern NEXT_SUBJECT = Pattern.compile("(?m)^제목\\s*[:：]");
 
-    /** 접속어로 시작하는 문장. */
-    private static final Pattern DANGLING = Pattern.compile("^(지만|그리고|그래서|그러나|그런데|또한|그러면|그래도|하면서|니까|며)(\\s|,|\\.)");
-
-    /** 한 글자만 앞에 남은 시작. */
-    private static final Pattern ONE_SYLLABLE = Pattern.compile("^[가-힣](\\s|,)");
-
     /** 본문 안에 남은 제목·본문 라벨. */
     private static final Pattern EMBEDDED_LABEL = Pattern.compile("제목\\s*[:：]|본문\\s*[:：]");
 
@@ -189,7 +183,7 @@ final class MailAiText {
         return rest;
     }
 
-    /** 본문에 넣을 문장 판별. 짧은 문장, 남은 라벨, 접속어 시작은 거절. */
+    /** 본문이 있고 제목·본문 라벨이 다시 없으면 초안으로 사용. */
     static boolean usableBody(String body) {
         if (body == null) {
             return false;
@@ -197,30 +191,6 @@ final class MailAiText {
 
         String text = body.trim();
 
-        if (text.length() < 8
-                || EMBEDDED_LABEL.matcher(text).find()
-                || DANGLING.matcher(text).find()
-                || ONE_SYLLABLE.matcher(text).find()) {
-            return false;
-        }
-
-        return text.endsWith("다.")
-                || text.endsWith("요.")
-                || text.endsWith("까?")
-                || text.endsWith("니까?")
-                || text.endsWith("니다.")
-                || text.endsWith("세요.")
-                || text.endsWith("습니까?");
-    }
-
-    /** 새 메일 본문 판별. 12자 미만이거나 인사가 아니면 거절. */
-    static boolean completeBody(String body) {
-        if (!usableBody(body)) {
-            return false;
-        }
-
-        String text = body.trim();
-
-        return text.length() >= 12 && (text.startsWith("안녕") || text.startsWith("반갑"));
+        return !text.isEmpty() && !EMBEDDED_LABEL.matcher(text).find();
     }
 }

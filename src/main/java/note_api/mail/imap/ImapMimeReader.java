@@ -6,6 +6,7 @@ import jakarta.mail.Part;
 import jakarta.mail.internet.MimeUtility;
 import note_api.common.exception.ApiException;
 import note_api.common.exception.ErrorCode;
+import note_api.mail.MailPreviewText;
 import note_api.mail.dto.MailAttachmentContent;
 import note_api.mail.dto.MailAttachmentDto;
 import org.springframework.util.StringUtils;
@@ -51,15 +52,18 @@ final class ImapMimeReader {
     }
 
     /**
-     * 목록 preview용. 이미지는 읽지 않고 text/plain을 우선, 없으면 HTML 태그만 벗기는 추출.
+     * 목록 preview용. 이미지는 읽지 않고 text/plain을 우선, 없으면 HTML 태그를 벗기고 엔티티를 푸는 추출.
      * 상세 {@link #read}와 달리 첨부·cid 이미지는 디코딩하지 않음.
      */
     static String previewText(Part message) throws MessagingException, IOException {
+
         Object content = message.getContent();
-        // plain은 그대로, HTML은 태그만 제거.
+
+        // plain은 공백만 줄이고, HTML은 태그를 벗기고 엔티티를 푸는 미리보기.
         if (content instanceof String text) {
-            return message.isMimeType("text/html") ? stripTags(text) : text;
+            return message.isMimeType("text/html") ? stripTags(text) : MailPreviewText.compact(text);
         }
+
         if (content instanceof Multipart multipart) {
             return previewFromMultipart(multipart);
         }
@@ -71,18 +75,23 @@ final class ImapMimeReader {
     private static String previewFromMultipart(Multipart multipart) throws MessagingException, IOException {
         for (int i = 0; i < multipart.getCount(); i++) {
             var part = multipart.getBodyPart(i);
+
             if (part.isMimeType("text/plain") && !isAttachment(part) && part.getContent() instanceof String text) {
-                return text;
+                return MailPreviewText.compact(text);
             }
+
             if (part.getContent() instanceof Multipart nested) {
                 String nestedText = previewFromMultipart(nested);
+
                 if (StringUtils.hasText(nestedText)) {
                     return nestedText;
                 }
             }
         }
+
         for (int i = 0; i < multipart.getCount(); i++) {
             var part = multipart.getBodyPart(i);
+
             if (part.isMimeType("text/html") && !isAttachment(part) && part.getContent() instanceof String html) {
                 return stripTags(html);
             }
@@ -190,7 +199,8 @@ final class ImapMimeReader {
 
         /** HTML이 있으면 cid를 심은 HTML, 없으면 plain을 본문으로 고르는 조립. */
         private Content toContent() {
-            String preview = StringUtils.hasText(plain) ? plain : stripTags(html);
+
+            String preview = StringUtils.hasText(plain) ? MailPreviewText.compact(plain) : stripTags(html);
 
             if (StringUtils.hasText(html)) {
                 // cid: 이미지를 data URL로 심은 HTML을 본문으로 사용.
@@ -230,13 +240,13 @@ final class ImapMimeReader {
         return type.length == 2 ? type[0] + "." + type[1] : "attachment";
     }
 
-    /** HTML 태그를 공백으로 바꿔 미리보기 문장으로 만드는 정리. */
+    /** HTML 태그를 공백으로 바꾸고 엔티티를 풀어 미리보기 문장으로 만드는 정리. */
     private static String stripTags(String html) {
         if (!StringUtils.hasText(html)) {
             return "";
         }
 
-        return html.replaceAll("<[^>]+>", " ").replaceAll("\\s+", " ").trim();
+        return MailPreviewText.compactHtml(html.replaceAll("<[^>]+>", " "));
     }
 
     /** Content-ID 헤더에서 꺾쇠를 뺀 cid. 없으면 null. */
