@@ -185,6 +185,18 @@ public class ImapMailProvider implements MailProvider {
                 (message, uidFolder) -> ImapMimeReader.readAttachment(message, attachmentId));
     }
 
+    /** 메일 원본 RFC822 바이트 조회. READ_ONLY라 읽음 표시는 그대로 두는 조회. */
+    @Override
+    public byte[] getRawMessage(String userId, String folder, String messageId) {
+        return withImapMessage(
+                userId,
+                folder,
+                messageId,
+                Folder.READ_ONLY,
+                "raw fetch",
+                (message, uidFolder) -> ImapMimeReader.rawBytes(message));
+    }
+
     @FunctionalInterface
     private interface ImapMessageWork<T> {
         T apply(Message message, UIDFolder uidFolder) throws MessagingException, IOException;

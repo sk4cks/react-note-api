@@ -100,6 +100,15 @@ final class ImapMimeReader {
         return "";
     }
 
+    /** 헤더·본문·첨부를 그대로 담은 메일 원본 바이트 변환. */
+    static byte[] rawBytes(Part message) throws MessagingException, IOException {
+
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        message.writeTo(out);
+
+        return out.toByteArray();
+    }
+
     /** 인덱스 경로로 part를 찾아 내용을 읽는 다운로드. */
     static MailAttachmentContent readAttachment(Part message, String attachmentId)
             throws MessagingException, IOException {

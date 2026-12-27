@@ -91,6 +91,12 @@ public class GmailMailProvider implements MailProvider {
         return gmailClient.getAttachment(googleToken(userId), messageId, attachmentId);
     }
 
+    /** 메일 원본 RFC822 바이트 조회. Gmail message id는 폴더와 무관해 {@code folder}는 쓰지 않는 조회. */
+    @Override
+    public byte[] getRawMessage(String userId, String folder, String messageId) {
+        return gmailClient.getRawMessage(googleToken(userId), messageId);
+    }
+
     /**
      * 메일을 발송한다 (Gmail {@code users.messages.send}, MIME raw).
      *

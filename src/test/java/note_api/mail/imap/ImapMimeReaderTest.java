@@ -49,6 +49,15 @@ class ImapMimeReaderTest {
     }
 
     @Test
+    void rawBytes_keepsHeadersForEml() throws Exception {
+        MimeMessage message = roundTrip(new SendMailRequest("to@example.com", "Hi", "<p>Hello</p>"));
+
+        String raw = new String(ImapMimeReader.rawBytes(message), StandardCharsets.UTF_8);
+
+        assertThat(raw).contains("To: to@example.com").contains("Subject: Hi").contains("Content-Type: text/html");
+    }
+
+    @Test
     void read_restoresInlineImageAsDataUrl() throws Exception {
         MimeMessage message = roundTrip(new SendMailRequest(
                 "to@example.com", "Hi", "<p><img src=\"data:image/png;base64," + PNG_BASE64 + "\"></p>"));

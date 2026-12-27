@@ -19,6 +19,9 @@ public interface MailProvider {
 
     MailAttachmentContent getAttachment(String userId, String folder, String messageId, String attachmentId);
 
+    /** .eml 다운로드용 메일 원본 RFC822 바이트 조회. */
+    byte[] getRawMessage(String userId, String folder, String messageId);
+
     void sendMessage(String userId, SendMailRequest request);
 
     /** 임시보관함 저장 후 메시지 id 반환. request.id가 있으면 그 초안 교체. */

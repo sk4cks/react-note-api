@@ -76,6 +76,22 @@ public class MailController {
                 .body(attachment.content());
     }
 
+    /** 메일 원본 .eml 다운로드. 파일 이름은 프론트가 제목으로 붙이는 다운로드. */
+    @GetMapping("/messages/{id}/raw")
+    public ResponseEntity<byte[]> getRawMessage(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable("id") String id,
+            @RequestParam(name = "folder", defaultValue = "inbox") String folder) {
+
+        byte[] raw = mailService.getRawMessage(jwt.getSubject(), folder, id);
+        ContentDisposition disposition = ContentDisposition.attachment().filename("mail.eml").build();
+
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
+                .contentType(MediaType.parseMediaType("message/rfc822"))
+                .body(raw);
+    }
+
     /** 편지함 건수(뱃지). */
     @GetMapping("/folders")
     public List<MailFolderDto> getFolders(@AuthenticationPrincipal Jwt jwt) {

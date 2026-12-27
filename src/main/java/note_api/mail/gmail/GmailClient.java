@@ -155,6 +155,14 @@ public class GmailClient {
         return new MailAttachmentContent(attachment.filename(), attachment.contentType(), content);
     }
 
+    /** format=raw 메시지의 base64url 원본을 RFC822 바이트로 바꾸는 조회. */
+    public byte[] getRawMessage(String accessToken, String messageId) {
+
+        JsonNode body = exchange(accessToken, messageUrl(messageId, "raw"), HttpMethod.GET, null);
+
+        return Base64.getUrlDecoder().decode(body.path("raw").asText(""));
+    }
+
     /** 스레드에서 UNREAD 라벨 제거. */
     public void markThreadAsRead(String accessToken, String threadId) {
         // UNREAD 라벨 제거.
@@ -594,8 +602,13 @@ public class GmailClient {
 
     /** format=full 메시지 URL. */
     private static String messageUrl(String messageId) {
+        return messageUrl(messageId, "full");
+    }
+
+    /** format을 붙인 메시지 URL. */
+    private static String messageUrl(String messageId, String format) {
         return UriComponentsBuilder.fromUriString(GmailApiConstants.USERS_ME_BASE + "/messages/" + messageId)
-                .queryParam("format", "full")
+                .queryParam("format", format)
                 .build()
                 .toUriString();
     }

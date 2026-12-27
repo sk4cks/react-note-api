@@ -49,6 +49,11 @@ public class MailService {
         return mailProvider.getAttachment(principal, folder, messageId, attachmentId);
     }
 
+    /** .eml 다운로드용 메일 원본 바이트 조회. */
+    public byte[] getRawMessage(String principal, String folder, String messageId) {
+        return mailProvider.getRawMessage(principal, folder, messageId);
+    }
+
     /** 메일 발송. */
     public void sendMessage(String principal, SendMailRequest request) {
         mailProvider.sendMessage(principal, request);
