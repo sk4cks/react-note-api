@@ -6,6 +6,7 @@ import note_api.auth.dto.TokenExchangeRequest;
 import note_api.auth.dto.TokenResponse;
 import note_api.auth.dto.UserResponse;
 import note_api.common.exception.AuthServerException;
+import note_api.mail.schedule.MailScheduleService;
 import note_api.user.AccountService;
 import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.Test;
@@ -45,6 +46,7 @@ class AuthServiceTest {
 
   @Mock private AuthServerClient authServerClient;
   @Mock private AccountService accountService;
+  @Mock private MailScheduleService mailScheduleService;
   @Mock private HttpServletResponse httpServletResponse;
 
   @InjectMocks private AuthService authService;
@@ -182,7 +184,8 @@ class AuthServiceTest {
 
     authService.withdraw(jwt);
 
-    InOrder order = inOrder(accountService, authServerClient);
+    InOrder order = inOrder(mailScheduleService, accountService, authServerClient);
+    order.verify(mailScheduleService).cancelAll("sk4cks");
     order.verify(accountService).deleteProfileImage("sk4cks");
     order.verify(authServerClient).withdraw("sk4cks");
   }

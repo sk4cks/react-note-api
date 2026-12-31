@@ -21,6 +21,8 @@ app:
   mail:
     # EC2 Mailcow IMAP. ConfigMap MAIL_PROVIDER 로 덮어씀 (기본 imap)
     provider: ${MAIL_PROVIDER:imap}
+    # false면 예약 발송 스케줄러를 끔. ConfigMap MAIL_SCHEDULE_ENABLED 로 덮어씀 (기본 true)
+    schedule-enabled: ${MAIL_SCHEDULE_ENABLED:true}
   cors:
     allowed-origins:
       - https://app.52.78.20.70.nip.io

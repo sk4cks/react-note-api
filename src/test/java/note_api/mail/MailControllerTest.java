@@ -8,6 +8,10 @@ import note_api.mail.dto.MailMessageDetailDto;
 import note_api.mail.dto.MailMessageListDto;
 import note_api.mail.dto.MailMessageSummaryDto;
 import note_api.mail.dto.SendMailRequest;
+import note_api.mail.dto.MailScheduleResponse;
+import note_api.mail.dto.ScheduleMailRequest;
+import note_api.mail.schedule.MailScheduleService;
+import note_api.mail.ai.MailAiTrainLog;
 import note_api.common.exception.ApiException;
 import note_api.common.exception.ErrorCode;
 import note_api.common.exception.GlobalExceptionHandler;
@@ -30,6 +34,7 @@ import java.util.Objects;
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
@@ -64,6 +69,12 @@ class MailControllerTest {
 
   /** Gmail API·Auth Server 호출 로직은 여기서 검증하지 않음 */
   @MockBean private MailService mailService;
+
+  /** 예약편지함(scheduled) 분기만 검증 */
+  @MockBean private MailScheduleService mailScheduleService;
+
+  /** 컨트롤러 생성에 필요한 발송 학습 기록 목. */
+  @MockBean private MailAiTrainLog mailAiTrainLog;
 
   /** JWT subject를 PRINCIPAL로 고정 — MailService mock 인자와 맞추기 위함 */
   private static RequestPostProcessor authenticatedJwt() {
@@ -182,13 +193,112 @@ class MailControllerTest {
   void getFolders_returnsFolderList_whenAuthenticated() throws Exception {
     when(mailService.getFolderStats(PRINCIPAL))
         .thenReturn(List.of(new MailFolderDto("inbox", "받은편지함", 3)));
+    when(mailScheduleService.folder(PRINCIPAL))
+        .thenReturn(new MailFolderDto("scheduled", "예약편지함", 1));
 
     mockMvc
         .perform(get("/api/mail/folders").with(authenticatedJwt()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$[0].id").value("inbox"))
         .andExpect(jsonPath("$[0].label").value("받은편지함"))
-        .andExpect(jsonPath("$[0].count").value(3));
+        .andExpect(jsonPath("$[0].count").value(3))
+        .andExpect(jsonPath("$[1].id").value("scheduled"))
+        .andExpect(jsonPath("$[1].count").value(1));
+  }
+
+  /** 예약편지함 목록은 메일 서버가 아니라 예약 서비스에서 조회 */
+  @Test
+  void listMessages_usesSchedule_whenFolderScheduled() throws Exception {
+    when(mailScheduleService.list(PRINCIPAL)).thenReturn(new MailMessageListDto(List.of(), null));
+
+    mockMvc
+        .perform(get("/api/mail/messages").param("folder", "scheduled").with(authenticatedJwt()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.messages").isEmpty());
+
+    verify(mailScheduleService).list(PRINCIPAL);
+    verify(mailService, never()).listMessages(any(), any(), any());
+  }
+
+  /** 보내기 예약 — 메일 내용과 시간대가 붙은 발송 시각 */
+  @Test
+  void scheduleMail_returnsId_whenRequestValid() throws Exception {
+    when(mailScheduleService.schedule(eq(PRINCIPAL), any(ScheduleMailRequest.class)))
+        .thenReturn(new MailScheduleResponse("7"));
+
+    mockMvc
+        .perform(
+            post("/api/mail/schedules")
+                .with(authenticatedJwt())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {
+                      "mail":{"to":["recipient@example.com"],"subject":"Test","body":"Hello"},
+                      "sendAt":"2027-01-02T09:00:00+09:00"
+                    }
+                    """))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.id").value("7"));
+  }
+
+  /** 예약도 발송과 같은 메일 검사 — 본문이 비면 400 */
+  @Test
+  void scheduleMail_returnsBadRequest_whenBodyBlank() throws Exception {
+    mockMvc
+        .perform(
+            post("/api/mail/schedules")
+                .with(authenticatedJwt())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {
+                      "mail":{"to":["recipient@example.com"],"subject":"Test","body":""},
+                      "sendAt":"2027-01-02T09:00:00+09:00"
+                    }
+                    """))
+        .andExpect(status().isBadRequest());
+
+    verify(mailScheduleService, never()).schedule(any(), any());
+  }
+
+  /** 예약 취소 — 새 초안 id 반환 */
+  @Test
+  void cancelSchedule_returnsDraftId() throws Exception {
+    when(mailScheduleService.cancel(PRINCIPAL, "7")).thenReturn(new MailDraftResponse("99"));
+
+    mockMvc
+        .perform(post("/api/mail/schedules/7/cancel").with(authenticatedJwt()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.id").value("99"));
+  }
+
+  /** 예약편지함 삭제는 예약 서비스에서 휴지통 이동 */
+  @Test
+  void deleteMessages_discardsSchedule_whenFolderScheduled() throws Exception {
+    mockMvc
+        .perform(
+            post("/api/mail/messages/delete")
+                .with(authenticatedJwt())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {"folder":"scheduled","ids":["7"]}
+                    """))
+        .andExpect(status().isOk());
+
+    verify(mailScheduleService).discard(PRINCIPAL, List.of("7"));
+    verify(mailService, never()).deleteMessages(any(), any(), any());
+  }
+
+  /** 예약 순번은 메일 서버 id가 아니라 원본 다운로드 404 */
+  @Test
+  void getRawMessage_returnsNotFound_whenFolderScheduled() throws Exception {
+    mockMvc
+        .perform(get("/api/mail/messages/7/raw").param("folder", "scheduled").with(authenticatedJwt()))
+        .andExpect(status().isNotFound());
+
+    verify(mailService, never()).getRawMessage(any(), any(), any());
   }
 
   /** 메일 발송 — void 반환이므로 200 OK, MailService 호출 여부 verify */

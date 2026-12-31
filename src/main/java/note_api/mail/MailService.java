@@ -64,6 +64,11 @@ public class MailService {
         return new MailDraftResponse(mailProvider.saveDraft(principal, request));
     }
 
+    /** 임시보관함 초안 완전 삭제. 실패해도 넘어가는 삭제. */
+    public void deleteDraft(String principal, String draftId) {
+        mailProvider.deleteDraft(principal, draftId);
+    }
+
     /** 휴지통이 아니면 휴지통으로 옮기는 메일 삭제. */
     public void deleteMessages(String principal, String folder, List<String> ids) {
         mailProvider.deleteMessages(principal, folder, ids);

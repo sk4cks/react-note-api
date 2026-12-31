@@ -10,6 +10,11 @@ import note_api.mail.dto.RestoreMessagesRequest;
 import note_api.mail.dto.SaveDraftRequest;
 import note_api.mail.ai.MailAiTrainLog;
 import note_api.mail.dto.SendMailRequest;
+import note_api.mail.dto.MailScheduleResponse;
+import note_api.mail.dto.ScheduleMailRequest;
+import note_api.mail.schedule.MailScheduleService;
+import note_api.common.exception.ApiException;
+import note_api.common.exception.ErrorCode;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ContentDisposition;
@@ -27,15 +32,17 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 
-/** 프론트 메일 API — 목록·상세·첨부·발송·폴더 건수. */
+/** 프론트 메일 API — 목록·상세·첨부·발송·폴더 건수. 예약편지함(scheduled)은 예약 서비스로 분기. */
 @RestController
 @RequestMapping("/api/mail")
 @RequiredArgsConstructor
 public class MailController {
 
     private final MailService mailService;
+    private final MailScheduleService mailScheduleService;
     private final MailAiTrainLog mailAiTrainLog;
 
     /** 폴더 메일 목록. */
@@ -44,6 +51,10 @@ public class MailController {
             @AuthenticationPrincipal Jwt jwt,
             @RequestParam(name = "folder", defaultValue = "inbox") String folder,
             @RequestParam(name = "pageToken", required = false) String pageToken) {
+        if (isScheduled(folder)) {
+            return mailScheduleService.list(jwt.getSubject());
+        }
+
         return mailService.listMessages(jwt.getSubject(), folder, pageToken);
     }
 
@@ -53,6 +64,10 @@ public class MailController {
             @AuthenticationPrincipal Jwt jwt,
             @PathVariable("id") String id,
             @RequestParam(name = "folder", defaultValue = "inbox") String folder) {
+        if (isScheduled(folder)) {
+            return mailScheduleService.detail(jwt.getSubject(), id);
+        }
+
         return mailService.getMessage(jwt.getSubject(), folder, id);
     }
 
@@ -63,8 +78,9 @@ public class MailController {
             @PathVariable("id") String id,
             @PathVariable("attachmentId") String attachmentId,
             @RequestParam(name = "folder", defaultValue = "inbox") String folder) {
-        MailAttachmentContent attachment =
-                mailService.getAttachment(jwt.getSubject(), folder, id, attachmentId);
+        MailAttachmentContent attachment = isScheduled(folder)
+                ? mailScheduleService.attachment(jwt.getSubject(), id, attachmentId)
+                : mailService.getAttachment(jwt.getSubject(), folder, id, attachmentId);
         ContentDisposition disposition = ContentDisposition.attachment()
                 .filename(attachment.filename(), StandardCharsets.UTF_8)
                 .build();
@@ -83,6 +99,11 @@ public class MailController {
             @PathVariable("id") String id,
             @RequestParam(name = "folder", defaultValue = "inbox") String folder) {
 
+        // 예약 순번은 메일 서버 id가 아니라 원본 없음.
+        if (isScheduled(folder)) {
+            throw new ApiException(ErrorCode.MAIL_MESSAGE_NOT_FOUND, id);
+        }
+
         byte[] raw = mailService.getRawMessage(jwt.getSubject(), folder, id);
         ContentDisposition disposition = ContentDisposition.attachment().filename("mail.eml").build();
 
@@ -95,7 +116,11 @@ public class MailController {
     /** 편지함 건수(뱃지). */
     @GetMapping("/folders")
     public List<MailFolderDto> getFolders(@AuthenticationPrincipal Jwt jwt) {
-        return mailService.getFolderStats(jwt.getSubject());
+
+        List<MailFolderDto> folders = new ArrayList<>(mailService.getFolderStats(jwt.getSubject()));
+        folders.add(mailScheduleService.folder(jwt.getSubject()));
+
+        return folders;
     }
 
     /** 메일 발송. */
@@ -103,6 +128,19 @@ public class MailController {
     public void sendMail(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody SendMailRequest request) {
         mailService.sendMessage(jwt.getSubject(), request);
         mailAiTrainLog.record(jwt.getSubject(), request);
+    }
+
+    /** 보내기 예약. 발송과 같은 검사 후 예약편지함에 저장. */
+    @PostMapping("/schedules")
+    public MailScheduleResponse scheduleMail(
+            @AuthenticationPrincipal Jwt jwt, @Valid @RequestBody ScheduleMailRequest request) {
+        return mailScheduleService.schedule(jwt.getSubject(), request);
+    }
+
+    /** 예약을 임시보관함 초안으로 옮기는 취소. 새 초안 id 반환. */
+    @PostMapping("/schedules/{id}/cancel")
+    public MailDraftResponse cancelSchedule(@AuthenticationPrincipal Jwt jwt, @PathVariable("id") String id) {
+        return mailScheduleService.cancel(jwt.getSubject(), id);
     }
 
     /** 임시저장. 받는 사람·제목·본문이 비어도 되는 저장. */
@@ -116,6 +154,11 @@ public class MailController {
     @PostMapping("/messages/delete")
     public void deleteMessages(
             @AuthenticationPrincipal Jwt jwt, @Valid @RequestBody DeleteMessagesRequest request) {
+        if (isScheduled(request.folder())) {
+            mailScheduleService.discard(jwt.getSubject(), request.ids());
+            return;
+        }
+
         mailService.deleteMessages(jwt.getSubject(), request.folder(), request.ids());
     }
 
@@ -124,5 +167,10 @@ public class MailController {
     public void restoreMessages(
             @AuthenticationPrincipal Jwt jwt, @Valid @RequestBody RestoreMessagesRequest request) {
         mailService.restoreMessages(jwt.getSubject(), request.ids());
+    }
+
+    /** 예약편지함 폴더면 true. */
+    private static boolean isScheduled(String folder) {
+        return MailScheduleService.FOLDER.equals(folder);
     }
 }

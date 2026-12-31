@@ -27,6 +27,9 @@ public interface MailProvider {
     /** 임시보관함 저장 후 메시지 id 반환. request.id가 있으면 그 초안 교체. */
     String saveDraft(String userId, SaveDraftRequest request);
 
+    /** 임시보관함 초안 완전 삭제. 없거나 실패해도 예외 없이 넘어가는 삭제. */
+    void deleteDraft(String userId, String draftId);
+
     /**
      * 메일 삭제. folder가 trash면 완전 삭제, 그 외는 휴지통 이동.
      */

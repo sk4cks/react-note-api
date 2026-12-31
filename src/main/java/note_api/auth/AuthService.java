@@ -9,6 +9,7 @@ import note_api.auth.dto.TokenResponse;
 import note_api.auth.dto.UserIdAvailabilityResponse;
 import note_api.auth.dto.UserResponse;
 import note_api.common.exception.AuthServerException;
+import note_api.mail.schedule.MailScheduleService;
 import note_api.user.AccountService;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpStatus;
@@ -36,11 +37,16 @@ public class AuthService {
 
     private final AuthServerClient authServerClient;
     private final AccountService accountService;
+    private final MailScheduleService mailScheduleService;
 
-    /** Auth 호출과 프로필 사진 삭제 주입. */
-    public AuthService(AuthServerClient authServerClient, AccountService accountService) {
+    /** Auth 호출과 프로필 사진·예약 메일 정리 주입. */
+    public AuthService(
+            AuthServerClient authServerClient,
+            AccountService accountService,
+            MailScheduleService mailScheduleService) {
         this.authServerClient = authServerClient;
         this.accountService = accountService;
+        this.mailScheduleService = mailScheduleService;
     }
 
     /**
@@ -132,7 +138,7 @@ public class AuthService {
         return body;
     }
 
-    /** 사진 파일을 지운 뒤 메일함 삭제와 탈퇴. JWT sub가 userId. */
+    /** 예약 메일과 사진 파일을 지운 뒤 메일함 삭제와 탈퇴. JWT sub가 userId. */
     public void withdraw(Jwt jwt) {
 
         String userId = jwt.getSubject();
@@ -141,7 +147,8 @@ public class AuthService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "user id missing");
         }
 
-        // 사진 삭제가 실패하면 계정은 그대로.
+        // 예약 취소·사진 삭제가 실패하면 계정은 그대로.
+        mailScheduleService.cancelAll(userId);
         accountService.deleteProfileImage(userId);
         authServerClient.withdraw(userId);
     }

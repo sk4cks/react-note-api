@@ -12,6 +12,7 @@ import note_api.mail.dto.SendMailRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 
 import java.util.List;
 
@@ -124,6 +125,21 @@ public class GmailMailProvider implements MailProvider {
     @Override
     public String saveDraft(String userId, SaveDraftRequest request) {
         return gmailClient.saveDraft(googleToken(userId), request);
+    }
+
+    /** 메시지 id로 draft 삭제. 실패해도 넘어가는 삭제. */
+    @Override
+    public void deleteDraft(String userId, String draftId) {
+        if (!StringUtils.hasText(draftId)) {
+            return;
+        }
+
+        try {
+            gmailClient.deleteDraftByMessageId(googleToken(userId), draftId);
+
+        } catch (RuntimeException ex) {
+            log.warn("Failed to delete Gmail draft {}", draftId, ex);
+        }
     }
 
     /** 휴지통이면 완전 삭제, 그 외 폴더는 trash 라벨로 옮기는 삭제. */

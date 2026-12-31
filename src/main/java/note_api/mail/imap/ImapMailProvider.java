@@ -322,6 +322,16 @@ public class ImapMailProvider implements MailProvider {
         }
     }
 
+    /** Drafts의 그 UID 삭제. 없거나 실패해도 넘어가는 삭제. */
+    @Override
+    public void deleteDraft(String userId, String draftId) {
+        if (!StringUtils.hasText(draftId)) {
+            return;
+        }
+
+        deleteDraftQuietly(authServerClient.fetchMailboxCredentials(userId), draftId);
+    }
+
     /**
      * 휴지통이면 UID 삭제, 그 외 폴더는 Trash로 이동.
      */

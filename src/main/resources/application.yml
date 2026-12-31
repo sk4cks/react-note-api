@@ -27,6 +27,8 @@ app:
   mail:
     # 로컬·k8s 모두 Mailcow IMAP. Gmail로 바꾸려면 MAIL_PROVIDER=gmail.
     provider: ${MAIL_PROVIDER:imap}
+    # false면 예약 발송 스케줄러를 끔. 예약·조회·취소는 그대로.
+    schedule-enabled: ${MAIL_SCHEDULE_ENABLED:true}
   cors:
     allowed-origins:
       - http://localhost:8080
