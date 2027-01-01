@@ -218,7 +218,7 @@ public class AuthServerClient {
             String accessToken = body != null ? body.get("accessToken") : null;
 
             if (!StringUtils.hasText(accessToken)) {
-                throw new IllegalStateException("Google access token missing in auth server response");
+                throw new ApiException(ErrorCode.GOOGLE_ACCESS_TOKEN_MISSING);
             }
 
             return accessToken;
@@ -243,7 +243,7 @@ public class AuthServerClient {
             MailboxCredentialsResponse body = response.getBody();
 
             if (body == null || !StringUtils.hasText(body.mailAddress()) || !StringUtils.hasText(body.password())) {
-                throw new IllegalStateException("Mailbox credentials missing in auth server response");
+                throw new ApiException(ErrorCode.MAIL_MAILBOX_NOT_FOUND, userId);
             }
 
             return body;
@@ -263,7 +263,7 @@ public class AuthServerClient {
         UserResponse body = response.getBody();
 
         if (body == null || !StringUtils.hasText(body.userId())) {
-            throw new IllegalStateException("User missing in auth server response");
+            throw new ApiException(ErrorCode.USER_NOT_FOUND);
         }
 
         return body;

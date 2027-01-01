@@ -9,15 +9,15 @@ import note_api.auth.dto.TokenResponse;
 import note_api.auth.dto.UserIdAvailabilityResponse;
 import note_api.auth.dto.UserResponse;
 import note_api.common.exception.AuthServerException;
+import note_api.common.exception.ApiException;
+import note_api.common.exception.ErrorCode;
 import note_api.mail.schedule.MailScheduleService;
 import note_api.user.AccountService;
 import jakarta.servlet.http.HttpServletResponse;
-import org.springframework.http.HttpStatus;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.HttpStatusCodeException;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
 import java.util.function.Supplier;
@@ -56,14 +56,14 @@ public class AuthService {
      */
     public TokenResponse login(LoginRequest request) {
         // Auth Server POST /auth/login. refresh는 컨트롤러가 cookie로 빼는 위임.
-        return requireAuthBody(() -> authServerClient.login(request).getBody(), "Login");
+        return requireAuthBody(() -> authServerClient.login(request).getBody());
     }
 
     /**
      * 아이디 중복 확인 — Auth Server {@code GET /auth/check-userid}.
      */
     public UserIdAvailabilityResponse checkUserId(String userId) {
-        return requireAuthBody(() -> authServerClient.checkUserId(userId), "Check userId");
+        return requireAuthBody(() -> authServerClient.checkUserId(userId));
     }
 
     /**
@@ -73,7 +73,7 @@ public class AuthService {
      * 중복 userId 등은 Auth의 409를 {@link AuthServerException}으로 전파.
      */
     public UserResponse register(RegisterRequest request) {
-        return requireAuthBody(() -> authServerClient.register(request).getBody(), "Register");
+        return requireAuthBody(() -> authServerClient.register(request).getBody());
     }
 
     /**
@@ -119,7 +119,7 @@ public class AuthService {
 
         // SNS 클레임이 없으면 온보딩 불가.
         if (!StringUtils.hasText(snsProvider) || !StringUtils.hasText(snsExternalId)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "SNS claims missing in token");
+            throw new ApiException(ErrorCode.SNS_CLAIMS_MISSING);
         }
 
         // Auth에 userId 등록 후 정식 토큰.
@@ -127,12 +127,11 @@ public class AuthService {
                 () -> authServerClient
                         .completeSocialRegistration(
                                 snsProvider, snsExternalId, snsExternalEmail, request.userId())
-                        .getBody(),
-                "Social register");
+                        .getBody());
 
         // access가 비면 가입 실패.
         if (!StringUtils.hasText(body.accessToken())) {
-            throw new IllegalStateException("Social register failed: empty response from auth server");
+            throw new ApiException(ErrorCode.AUTH_RESPONSE_EMPTY);
         }
 
         return body;
@@ -144,7 +143,7 @@ public class AuthService {
         String userId = jwt.getSubject();
 
         if (!StringUtils.hasText(userId)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "user id missing");
+            throw new ApiException(ErrorCode.USER_ID_MISSING);
         }
 
         // 예약 취소·사진 삭제가 실패하면 계정은 그대로.
@@ -176,7 +175,8 @@ public class AuthService {
     public TokenResponse exchangeToken(TokenExchangeRequest request) {
         // SNS 콜백 code + PKCE verifier → access/refresh.
         return requireOauthBody(
-                () -> authServerClient.exchangeAuthorizationCode(request).getBody(), "Token exchange");
+                () -> authServerClient.exchangeAuthorizationCode(request).getBody(),
+                ErrorCode.TOKEN_EXCHANGE_FAILED);
     }
 
     /**
@@ -186,17 +186,18 @@ public class AuthService {
      */
     public TokenResponse refreshToken(String refreshToken) {
         // cookie에서 읽은 refresh로 새 access 발급.
-        return requireOauthBody(() -> authServerClient.refreshToken(refreshToken).getBody(), "Token refresh");
+        return requireOauthBody(
+                () -> authServerClient.refreshToken(refreshToken).getBody(), ErrorCode.TOKEN_REFRESH_FAILED);
     }
 
     /** login/register 등 Auth public API. 4xx는 status+body를 그대로 넘기는 예외 변환. */
-    private <T> T requireAuthBody(Supplier<T> call, String action) {
+    private <T> T requireAuthBody(Supplier<T> call) {
         try {
             T body = call.get();
 
             // 빈 body는 실패.
             if (body == null) {
-                throw new IllegalStateException(action + " failed: empty response from auth server");
+                throw new ApiException(ErrorCode.AUTH_RESPONSE_EMPTY);
             }
 
             return body;
@@ -207,20 +208,19 @@ public class AuthService {
         }
     }
 
-    /** /oauth2/token. 4xx는 IllegalStateException으로 감싸는 예외 변환. */
-    private <T> T requireOauthBody(Supplier<T> call, String action) {
+    /** /oauth2/token. 빈 body와 4xx를 ErrorCode로 바꾸는 예외 변환. */
+    private <T> T requireOauthBody(Supplier<T> call, ErrorCode errorCode) {
         try {
             T body = call.get();
 
             if (body == null) {
-                throw new IllegalStateException(action + " failed: empty response from auth server");
+                throw new ApiException(ErrorCode.AUTH_RESPONSE_EMPTY);
             }
 
             return body;
 
         } catch (HttpStatusCodeException ex) {
-            // 토큰 엔드포인트 실패는 상태 코드를 풀지 않고 메시지로 감쌈.
-            throw new IllegalStateException(action + " failed: " + ex.getResponseBodyAsString(), ex);
+            throw new ApiException(errorCode, ex);
         }
     }
 }

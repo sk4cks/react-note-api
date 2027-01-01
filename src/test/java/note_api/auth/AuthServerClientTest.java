@@ -236,8 +236,9 @@ class AuthServerClientTest {
         .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
 
     assertThatThrownBy(() -> authServerClient.fetchGoogleAccessToken("sk4cks@gmail.com"))
-        .isInstanceOf(IllegalStateException.class)
-        .hasMessageContaining("Google access token missing");
+        .isInstanceOf(ApiException.class)
+        .extracting(ex -> ((ApiException) ex).getErrorCode())
+        .isEqualTo(ErrorCode.GOOGLE_ACCESS_TOKEN_MISSING);
   }
 
   /** Auth Server 404 는 "Google 계정 미연동" 도메인 예외로 변환 */

@@ -2,6 +2,8 @@ package note_api.mail.gmail;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import note_api.common.exception.ApiException;
+import note_api.common.exception.ErrorCode;
 import org.springframework.util.StringUtils;
 
 import java.util.ArrayList;
@@ -42,7 +44,7 @@ final class GmailBatchParser {
                         result.add(objectMapper.readTree(json));
 
                     } catch (Exception ex) {
-                        throw new IllegalStateException("Failed to parse Gmail batch part", ex);
+                        throw new ApiException(ErrorCode.GMAIL_RESPONSE_INVALID, ex);
                     }
                 });
             }
@@ -83,7 +85,7 @@ final class GmailBatchParser {
                 result.add(objectMapper.readTree(responseBody.substring(start, end + 1)));
 
             } catch (Exception ex) {
-                throw new IllegalStateException("Failed to parse Gmail batch JSON", ex);
+                throw new ApiException(ErrorCode.GMAIL_RESPONSE_INVALID, ex);
             }
             idx = end + 1;
         }

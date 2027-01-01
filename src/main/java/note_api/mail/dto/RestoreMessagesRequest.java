@@ -7,7 +7,7 @@ import java.util.List;
 
 /** 휴지통 메일을 원래 편지함으로 되돌리는 복원. */
 public record RestoreMessagesRequest(
-        @NotEmpty(message = "복원할 메일을 선택해 주세요.") List<String> ids) {
+        @NotEmpty(message = "RESTORE_REQUIRED") List<String> ids) {
 
     public RestoreMessagesRequest {
         ids = ids == null

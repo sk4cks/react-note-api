@@ -72,18 +72,27 @@ public class MailScheduleJob {
             ErrorCode code = apiException.getErrorCode();
 
             if (code == ErrorCode.MAIL_GOOGLE_NOT_LINKED) {
-                return "Gmail 연동이 끊겨 보내지 못했습니다.";
+                return "MAIL_SCHEDULE_FAIL_GOOGLE";
             }
 
             if (code == ErrorCode.USER_NOT_FOUND) {
-                return "계정이 없어 보내지 못했습니다.";
+                return "MAIL_SCHEDULE_FAIL_ACCOUNT";
             }
 
-            if (code.name().startsWith("MAIL_ATTACHMENT")) {
-                return apiException.getMessage();
+            if (code == ErrorCode.MAIL_ATTACHMENT_TOO_MANY && apiException.getArgs().length > 0) {
+                return "MAIL_SCHEDULE_FAIL_ATTACH_MANY:" + apiException.getArgs()[0];
+            }
+
+            if (code == ErrorCode.MAIL_ATTACHMENT_TOO_LARGE && apiException.getArgs().length > 0) {
+                return "MAIL_SCHEDULE_FAIL_ATTACH_LARGE:" + apiException.getArgs()[0];
+            }
+
+            if (code.name().startsWith("MAIL_ATTACHMENT") || code == ErrorCode.MAIL_SCHEDULE_ATTACH_MISSING) {
+                return "MAIL_SCHEDULE_FAIL_ATTACH";
             }
         }
 
-        return "메일 서버에 보내지 못했습니다.";
+        return "MAIL_SEND_FAILED";
     }
 }
+

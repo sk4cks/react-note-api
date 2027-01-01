@@ -34,7 +34,7 @@ public class FileStore {
 
         } catch (IOException ex) {
             log.error("File write failed: {}", relativePath, ex);
-            throw new ApiException(ErrorCode.FILE_STORE, "파일 저장에 실패했습니다");
+            throw new ApiException(ErrorCode.FILE_STORE);
         }
     }
 
@@ -52,7 +52,7 @@ public class FileStore {
 
         } catch (IOException ex) {
             log.error("File read failed: {}", relativePath, ex);
-            throw new ApiException(ErrorCode.FILE_STORE, "파일 조회에 실패했습니다");
+            throw new ApiException(ErrorCode.FILE_READ);
         }
     }
 
@@ -64,7 +64,7 @@ public class FileStore {
 
         } catch (IOException ex) {
             log.error("File delete failed: {}", relativePath, ex);
-            throw new ApiException(ErrorCode.FILE_STORE, "파일 삭제에 실패했습니다");
+            throw new ApiException(ErrorCode.FILE_DELETE);
         }
     }
 

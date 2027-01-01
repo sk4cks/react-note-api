@@ -127,7 +127,8 @@ class MailControllerTest {
     mockMvc
         .perform(get("/api/mail/messages").with(authenticatedJwt()))
         .andExpect(status().isForbidden())
-        .andExpect(jsonPath("$.code").value("MAIL_GOOGLE_NOT_LINKED"));
+        .andExpect(jsonPath("$.code").value("MAIL_GOOGLE_NOT_LINKED"))
+        .andExpect(jsonPath("$.localeCode").value("MAIL_GOOGLE_NOT_LINKED"));
   }
 
   @Test
@@ -348,7 +349,8 @@ class MailControllerTest {
                     {"to":["recipient@example.com"],"subject":"Test","body":""}
                     """))
         .andExpect(status().isBadRequest())
-        .andExpect(jsonPath("$.message").value("본문을 입력해 주세요."));
+        .andExpect(jsonPath("$.localeCode").value("BODY_REQUIRED"))
+        .andExpect(jsonPath("$.message").value("BODY_REQUIRED"));
   }
 
   @Test

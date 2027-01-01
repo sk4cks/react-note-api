@@ -11,7 +11,6 @@ import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -28,110 +27,34 @@ public class GlobalExceptionHandler {
         this.objectMapper = objectMapper;
     }
 
-    /** ApiException의 status와 code·message를 ErrorResponse로 반환. */
+    /** ApiException의 status와 code·localeCode·message를 ErrorResponse로 반환. */
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<ErrorResponse> handleApiException(ApiException ex) {
         return ResponseEntity.status(ex.getErrorCode().getStatus())
                 .body(ErrorResponse.from(ex));
     }
 
-    /** 필드 검증 실패를 칸별 메시지로 모아 400 응답. */
+    /** 필드 검증 실패를 칸별 localeCode로 모아 400 응답. */
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ValidationErrorResponse> handleValidation(MethodArgumentNotValidException ex) {
         Map<String, String> errors = new LinkedHashMap<>();
+        String localeCode = "VALIDATION_FAILED";
 
         for (FieldError fieldError : ex.getBindingResult().getFieldErrors()) {
-            errors.putIfAbsent(fieldError.getField(), describeFieldError(fieldError));
-        }
+            String fieldLocale = fieldError.getDefaultMessage();
+            errors.putIfAbsent(fieldError.getField(), fieldLocale);
 
-        String message = errors.values().stream()
-                .findFirst()
-                .orElse("요청 값이 올바르지 않습니다");
+            if ("VALIDATION_FAILED".equals(localeCode)) {
+                localeCode = fieldLocale;
+            }
+        }
 
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body(new ValidationErrorResponse("VALIDATION_FAILED", message, errors));
-    }
-
-    /** 상태 예외의 사유를 message로 반환. */
-    @ExceptionHandler(ResponseStatusException.class)
-    public ResponseEntity<ErrorResponse> handleStatus(ResponseStatusException ex) {
-
-        String message = StringUtils.hasText(ex.getReason())
-                ? ex.getReason()
-                : "요청을 처리하지 못했습니다.";
-
-        return ResponseEntity.status(ex.getStatusCode())
-                .body(new ErrorResponse("REQUEST_FAILED", message));
-    }
-
-    /** 기본 "공백일 수 없습니다" 대신 어느 칸인지 밝히는 메시지. */
-    private static String describeFieldError(FieldError fieldError) {
-        String raw = fieldError.getDefaultMessage();
-
-        if (StringUtils.hasText(raw) && !isGenericBlankMessage(raw)) {
-            return raw;
-        }
-
-        return blankMessage(fieldError.getField());
-    }
-
-    /** 남아 있는 Auth 영문 실패를 화면 문구로 바꿈. */
-    private static String readableAuthMessage(String message) {
-
-        if (message.startsWith("Mailcow API unavailable")) {
-            return "메일 서버에 연결하지 못했습니다.";
-        }
-
-        return message;
-    }
-
-    /** 메시지가 없는 Auth 코드의 화면 문구. */
-    private static String authMessage(String code) {
-
-        return switch (code) {
-            case "INVALID_CREDENTIALS" -> "현재 비밀번호가 올바르지 않습니다.";
-            case "MAILCOW_ERROR" -> "메일 서버 처리에 실패했습니다.";
-            default -> "요청을 처리하지 못했습니다.";
-        };
-    }
-
-    /** Bean Validation 기본 공백 문구인지 확인. */
-    private static boolean isGenericBlankMessage(String raw) {
-        String normalized = raw.trim();
-
-        return "공백일 수 없습니다".equals(normalized)
-                || "비어 있을 수 없습니다".equals(normalized)
-                || "널이어서는 안됩니다".equals(normalized)
-                || "must not be blank".equalsIgnoreCase(normalized)
-                || "must not be empty".equalsIgnoreCase(normalized)
-                || "must not be null".equalsIgnoreCase(normalized);
-    }
-
-    /** 필드 이름에 맞는 빈 값 안내 문구. */
-    private static String blankMessage(String field) {
-        String leaf = field;
-        int dot = leaf.lastIndexOf('.');
-
-        if (dot >= 0) {
-            leaf = leaf.substring(dot + 1);
-        }
-
-        leaf = leaf.replaceAll("\\[\\d+\\]", "");
-
-        return switch (leaf) {
-            case "body" -> "본문을 입력해 주세요.";
-            case "subject" -> "제목을 입력해 주세요.";
-            case "to" -> "받는 사람을 입력해 주세요.";
-            case "cc" -> "참조 이메일을 입력해 주세요.";
-            case "bcc" -> "숨은참조 이메일을 입력해 주세요.";
-            case "filename" -> "첨부 파일 이름이 없습니다.";
-            case "contentBase64" -> "첨부 파일 내용이 없습니다.";
-            default -> "값을 입력해 주세요.";
-        };
+                .body(new ValidationErrorResponse("VALIDATION_FAILED", localeCode, localeCode, errors));
     }
 
     /**
-     * Auth Server 4xx/5xx → Boot 기본 에러 필드 + Auth {@code code}/{@code message}.
+     * Auth Server 4xx/5xx → Boot 기본 에러 필드 + Auth {@code code}/{@code localeCode}/{@code message}.
      */
     @ExceptionHandler(AuthServerException.class)
     public ResponseEntity<Map<String, Object>> handleAuthServer(AuthServerException ex, HttpServletRequest request) {
@@ -145,18 +68,27 @@ public class GlobalExceptionHandler {
         body.put("error", resolved != null ? resolved.getReasonPhrase() : "Error");
         body.put("path", request.getRequestURI());
 
-        // Auth code·message 복사. 영문 실패는 화면 문구로 바꿈.
+        // Auth code·localeCode·message 복사.
         if (StringUtils.hasText(ex.getResponseBody())) {
             try {
                 JsonNode node = objectMapper.readTree(ex.getResponseBody());
                 if (node.hasNonNull("code")) {
                     body.put("code", node.get("code").asText());
                 }
-                if (node.hasNonNull("message")) {
-                    body.put("message", readableAuthMessage(node.get("message").asText()));
+                if (node.hasNonNull("localeCode")) {
+                    body.put("localeCode", node.get("localeCode").asText());
                 }
-                if (node.hasNonNull("code") && !body.containsKey("message")) {
-                    body.put("message", authMessage(node.get("code").asText()));
+                if (node.hasNonNull("localeArgs") && node.get("localeArgs").isObject()) {
+                    body.put("localeArgs", objectMapper.convertValue(node.get("localeArgs"), Map.class));
+                }
+                if (node.hasNonNull("message")) {
+                    body.put("message", node.get("message").asText());
+                }
+                if (node.hasNonNull("code") && !body.containsKey("localeCode")) {
+                    body.put("localeCode", node.get("code").asText());
+                }
+                if (node.hasNonNull("errors") && node.get("errors").isObject()) {
+                    body.put("errors", objectMapper.convertValue(node.get("errors"), Map.class));
                 }
 
             } catch (Exception ignored) {
@@ -164,8 +96,12 @@ public class GlobalExceptionHandler {
             }
         }
 
+        if (!body.containsKey("localeCode")) {
+            body.put("localeCode", "REQUEST_FAILED");
+        }
+
         if (!body.containsKey("message")) {
-            body.put("message", "요청을 처리하지 못했습니다.");
+            body.put("message", body.get("localeCode"));
         }
 
         return ResponseEntity.status(statusCode).body(body);

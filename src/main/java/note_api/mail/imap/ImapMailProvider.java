@@ -126,7 +126,7 @@ public class ImapMailProvider implements MailProvider {
             }
 
         } catch (MessagingException | IOException ex) {
-            throw new IllegalStateException("IMAP list failed for user " + userId, ex);
+            throw new ApiException(ErrorCode.MAIL_LIST_FAILED, ex);
         }
     }
 
@@ -143,7 +143,7 @@ public class ImapMailProvider implements MailProvider {
      */
     @Override
     public MailMessageDetailDto getMessage(String userId, String folder, String messageId) {
-        return withImapMessage(userId, folder, messageId, Folder.READ_WRITE, "get", (message, uidFolder) -> {
+        return withImapMessage(userId, folder, messageId, Folder.READ_WRITE, ErrorCode.MAIL_MESSAGE_READ_FAILED, (message, uidFolder) -> {
             // 본문·첨부 조립.
             MailMessageDetailDto detail = toDetail(message, uidFolder, normalizeFolder(folder));
 
@@ -181,7 +181,7 @@ public class ImapMailProvider implements MailProvider {
                 folder,
                 messageId,
                 Folder.READ_ONLY,
-                "attachment fetch",
+                ErrorCode.MAIL_ATTACHMENT_READ_FAILED,
                 (message, uidFolder) -> ImapMimeReader.readAttachment(message, attachmentId));
     }
 
@@ -193,7 +193,7 @@ public class ImapMailProvider implements MailProvider {
                 folder,
                 messageId,
                 Folder.READ_ONLY,
-                "raw fetch",
+                ErrorCode.MAIL_MESSAGE_READ_FAILED,
                 (message, uidFolder) -> ImapMimeReader.rawBytes(message));
     }
 
@@ -204,7 +204,7 @@ public class ImapMailProvider implements MailProvider {
 
     /** IMAP 폴더를 열고 UID로 메시지를 찾아 작업을 수행한 뒤 폴더를 닫는 공통 흐름. */
     private <T> T withImapMessage(
-            String userId, String folder, String messageId, int mode, String action, ImapMessageWork<T> work) {
+            String userId, String folder, String messageId, int mode, ErrorCode errorCode, ImapMessageWork<T> work) {
         // 메일함 자격과 UID.
         MailboxCredentialsResponse creds = authServerClient.fetchMailboxCredentials(userId);
         long uid = parseUid(messageId);
@@ -222,7 +222,7 @@ public class ImapMailProvider implements MailProvider {
             }
 
         } catch (MessagingException | IOException ex) {
-            throw new IllegalStateException("IMAP " + action + " failed for user " + userId, ex);
+            throw new ApiException(errorCode, ex);
         }
     }
 
@@ -277,7 +277,7 @@ public class ImapMailProvider implements MailProvider {
             }
 
         } catch (MessagingException ex) {
-            throw new IllegalStateException("SMTP send failed for user " + userId, ex);
+            throw new ApiException(ErrorCode.MAIL_SEND_ERROR, ex);
         }
     }
 
@@ -318,7 +318,7 @@ public class ImapMailProvider implements MailProvider {
             return appendDraft(creds, message, request.id());
 
         } catch (MessagingException ex) {
-            throw new IllegalStateException("IMAP draft save failed for user " + userId, ex);
+            throw new ApiException(ErrorCode.MAIL_DRAFT_SAVE_FAILED, ex);
         }
     }
 
@@ -355,7 +355,7 @@ public class ImapMailProvider implements MailProvider {
             moveToTrash(session.store(), normalized, ids);
 
         } catch (MessagingException ex) {
-            throw new IllegalStateException("IMAP delete failed for user " + userId, ex);
+            throw new ApiException(ErrorCode.MAIL_DELETE_FAILED, ex);
         }
     }
 
@@ -372,7 +372,7 @@ public class ImapMailProvider implements MailProvider {
             restoreFromTrash(session.store(), ids);
 
         } catch (MessagingException ex) {
-            throw new IllegalStateException("IMAP restore failed for user " + userId, ex);
+            throw new ApiException(ErrorCode.MAIL_RESTORE_FAILED, ex);
         }
     }
 
@@ -402,7 +402,7 @@ public class ImapMailProvider implements MailProvider {
             }
 
         } catch (MessagingException ex) {
-            throw new IllegalStateException("IMAP folder stats failed for user " + userId, ex);
+            throw new ApiException(ErrorCode.MAIL_FOLDER_STATS_FAILED, ex);
         }
     }
 
@@ -419,7 +419,7 @@ public class ImapMailProvider implements MailProvider {
             collectRecipientsFromFolder(session.store(), "sent", 50, self, byEmail);
 
         } catch (MessagingException ex) {
-            throw new IllegalStateException("IMAP recipient suggest failed for user " + userId, ex);
+            throw new ApiException(ErrorCode.MAIL_RECIPIENT_SUGGEST_FAILED, ex);
         }
 
         String q = query == null ? "" : query.trim();

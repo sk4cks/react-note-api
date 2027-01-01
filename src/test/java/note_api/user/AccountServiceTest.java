@@ -11,7 +11,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.web.server.ResponseStatusException;
+import note_api.common.exception.ApiException;
 
 import java.nio.file.Path;
 import java.util.List;
@@ -132,6 +132,6 @@ class AccountServiceTest {
         assertThatThrownBy(() -> service.saveSignatures(jwt, List.of(
                 new SignatureSaveRequest(null, "업무", "<p>하나</p>", true),
                 new SignatureSaveRequest(null, "개인", "<p>둘</p>", true))))
-                .isInstanceOf(ResponseStatusException.class);
+                .isInstanceOf(ApiException.class);
     }
 }

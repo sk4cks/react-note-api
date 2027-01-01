@@ -5,7 +5,9 @@ import note_api.auth.dto.RegisterRequest;
 import note_api.auth.dto.TokenExchangeRequest;
 import note_api.auth.dto.TokenResponse;
 import note_api.auth.dto.UserResponse;
+import note_api.common.exception.ApiException;
 import note_api.common.exception.AuthServerException;
+import note_api.common.exception.ErrorCode;
 import note_api.mail.schedule.MailScheduleService;
 import note_api.user.AccountService;
 import jakarta.servlet.http.HttpServletResponse;
@@ -62,14 +64,15 @@ class AuthServiceTest {
     verify(authServerClient).login(LOGIN_REQUEST);
   }
 
-  /** Auth Server가 빈 body면 IllegalStateException */
+  /** Auth Server가 빈 body면 AUTH_RESPONSE_EMPTY */
   @Test
   void login_throws_whenResponseBodyEmpty() {
     when(authServerClient.login(LOGIN_REQUEST)).thenReturn(ResponseEntity.ok(null));
 
     assertThatThrownBy(() -> authService.login(LOGIN_REQUEST))
-        .isInstanceOf(IllegalStateException.class)
-        .hasMessageContaining("Login failed: empty response");
+        .isInstanceOf(ApiException.class)
+        .extracting(ex -> ((ApiException) ex).getErrorCode())
+        .isEqualTo(ErrorCode.AUTH_RESPONSE_EMPTY);
   }
 
   /** Auth Server 401 등 4xx는 AuthServerException으로 status+body 전파 */
@@ -124,8 +127,9 @@ class AuthServiceTest {
         .thenReturn(ResponseEntity.ok(null));
 
     assertThatThrownBy(() -> authService.exchangeToken(TOKEN_REQUEST))
-        .isInstanceOf(IllegalStateException.class)
-        .hasMessageContaining("Token exchange failed: empty response");
+        .isInstanceOf(ApiException.class)
+        .extracting(ex -> ((ApiException) ex).getErrorCode())
+        .isEqualTo(ErrorCode.AUTH_RESPONSE_EMPTY);
   }
 
   /** refresh_token grant */
@@ -151,8 +155,9 @@ class AuthServiceTest {
     when(authServerClient.refreshToken("rt-123")).thenThrow(ex);
 
     assertThatThrownBy(() -> authService.refreshToken("rt-123"))
-        .isInstanceOf(IllegalStateException.class)
-        .hasMessageContaining("Token refresh failed: invalid_grant");
+        .isInstanceOf(ApiException.class)
+        .extracting(thrown -> ((ApiException) thrown).getErrorCode())
+        .isEqualTo(ErrorCode.TOKEN_REFRESH_FAILED);
   }
 
   /**

@@ -214,7 +214,7 @@ public class GmailClient {
         String messageId = body.path("message").path("id").asText(null);
 
         if (!StringUtils.hasText(messageId)) {
-            throw new IllegalStateException("Gmail draft create returned no message id");
+            throw new ApiException(ErrorCode.GMAIL_DRAFT_FAILED);
         }
 
         return messageId;
@@ -568,7 +568,7 @@ public class GmailClient {
             entity = new HttpEntity<>(body == null ? null : objectMapper.writeValueAsString(body), headers);
 
         } catch (Exception ex) {
-            throw new IllegalStateException("Failed to serialize Gmail request", ex);
+            throw new ApiException(ErrorCode.GMAIL_REQUEST_INVALID, ex);
         }
 
         ResponseEntity<String> response = restTemplate.exchange(url, method, entity, String.class);
@@ -582,7 +582,7 @@ public class GmailClient {
             return objectMapper.readTree(responseBody);
 
         } catch (Exception ex) {
-            throw new IllegalStateException("Failed to parse Gmail response", ex);
+            throw new ApiException(ErrorCode.GMAIL_RESPONSE_INVALID, ex);
         }
     }
 

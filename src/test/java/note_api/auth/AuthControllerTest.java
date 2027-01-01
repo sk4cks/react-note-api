@@ -102,8 +102,9 @@ class AuthControllerTest {
                 .content("{\"userId\":\"bad-id!\",\"password\":\"abcd1234!\"}"))
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
-        .andExpect(jsonPath("$.message").value("아이디는 영문, 숫자, 밑줄만 사용할 수 있습니다"))
-        .andExpect(jsonPath("$.errors.userId").value("아이디는 영문, 숫자, 밑줄만 사용할 수 있습니다"));
+        .andExpect(jsonPath("$.localeCode").value("USER_ID_PATTERN"))
+        .andExpect(jsonPath("$.message").value("USER_ID_PATTERN"))
+        .andExpect(jsonPath("$.errors.userId").value("USER_ID_PATTERN"));
   }
 
   /** SNS OAuth callback 후 authorization code → access_token 교환 (PKCE codeVerifier 포함) */

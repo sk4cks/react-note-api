@@ -120,7 +120,7 @@ public final class MailMimeFactory {
             return out.toByteArray();
 
         } catch (MessagingException | IOException ex) {
-            throw new IllegalStateException("Failed to build MIME message", ex);
+            throw new ApiException(ErrorCode.MAIL_MIME_INVALID, ex);
         }
     }
 

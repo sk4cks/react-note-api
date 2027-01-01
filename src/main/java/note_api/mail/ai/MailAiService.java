@@ -119,7 +119,7 @@ public class MailAiService {
         }
 
         if (!MailAiText.usableBody(MailAiText.bodyOf(reply))) {
-            return new MailAiChatResponse("메일 초안을 만들지 못했습니다. 다시 보내 주세요.", "", "");
+            return new MailAiChatResponse("메일 초안을 만들지 못했습니다. 다시 보내 주세요.", "", "", "AI_DRAFT_FAILED");
         }
 
         return draftResponse(reply, MailAiText.plain(request.subject()));
@@ -149,7 +149,7 @@ public class MailAiService {
         }
 
         if (!MailAiText.usableBody(MailAiText.bodyOf(reply))) {
-            return new MailAiChatResponse("지금 메일을 고치지 못했습니다. 다시 부탁해 주세요.", "", "");
+            return new MailAiChatResponse("지금 메일을 고치지 못했습니다. 다시 부탁해 주세요.", "", "", "AI_EDIT_FAILED");
         }
 
         return draftResponse(reply, MailAiText.plain(request.subject()));

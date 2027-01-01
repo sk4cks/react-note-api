@@ -27,12 +27,10 @@ import note_api.mail.dto.ScheduleMailRequest;
 import note_api.mail.dto.SendMailRequest;
 import note_api.user.SysUserProfile;
 import note_api.user.SysUserProfileRepository;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -42,7 +40,9 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
 import java.util.UUID;
@@ -82,11 +82,11 @@ public class MailScheduleService {
         Instant now = Instant.now();
 
         if (!sendAt.isAfter(now)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "예약 시각은 지금 이후로 골라 주세요.");
+            throw new ApiException(ErrorCode.MAIL_SCHEDULE_SEND_AT_PAST);
         }
 
         if (sendAt.isAfter(now.plus(MAX_AHEAD))) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "예약 시각은 1년 안으로 골라 주세요.");
+            throw new ApiException(ErrorCode.MAIL_SCHEDULE_SEND_AT_TOO_FAR);
         }
 
         // 발송 때와 같은 첨부 개수·용량·인코딩 검사.
@@ -134,7 +134,7 @@ public class MailScheduleService {
         return new MailMessageListDto(messages, null);
     }
 
-    /** 예약 한 건. preview에는 발송 상태 글. */
+    /** 예약 한 건. 발송중·실패면 localeCode로 상태를 알림. */
     @Transactional(readOnly = true)
     public MailMessageDetailDto detail(String principal, String id) {
 
@@ -154,12 +154,14 @@ public class MailScheduleService {
                 display(schedule.getCcEmails()),
                 display(schedule.getBccEmails()),
                 schedule.getSubject(),
-                statusText(schedule),
+                preview(schedule.getBody()),
                 schedule.getBody(),
                 "text/html",
                 format(schedule.getSendAt()),
                 false,
-                attachments);
+                attachments,
+                statusLocaleCode(schedule),
+                statusLocaleArgs(schedule));
     }
 
     /** 예약 첨부 한 개 바이트 조회. */
@@ -199,7 +201,7 @@ public class MailScheduleService {
         String previousStatus = schedule.getStatus();
 
         if (!changeStatus(schedule.getScheduleSeq(), MailScheduleStatus.CANCELABLE, MailScheduleStatus.CANCELED)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "발송 중인 예약은 취소할 수 없습니다.");
+            throw new ApiException(ErrorCode.MAIL_SCHEDULE_SENDING_CANCEL);
         }
 
         String draftId;
@@ -225,7 +227,7 @@ public class MailScheduleService {
             String previousStatus = schedule.getStatus();
 
             if (!changeStatus(schedule.getScheduleSeq(), MailScheduleStatus.CANCELABLE, MailScheduleStatus.CANCELED)) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "발송 중인 예약은 삭제할 수 없습니다.");
+                throw new ApiException(ErrorCode.MAIL_SCHEDULE_SENDING_DELETE);
             }
 
             String draftId;
@@ -291,7 +293,7 @@ public class MailScheduleService {
     public ScheduledSend loadSend(Long scheduleSeq) {
 
         MailSchedule schedule = mailScheduleRepository.findById(scheduleSeq)
-                .orElseThrow(() -> new IllegalStateException("Mail schedule missing: " + scheduleSeq));
+                .orElseThrow(() -> new ApiException(ErrorCode.MAIL_SCHEDULE_NOT_FOUND));
         SysUserProfile user = sysUserProfileRepository.findById(schedule.getUserSeq())
                 .filter(item -> !DelYn.isDeleted(item.getDelYn()))
                 .orElseThrow(() -> new ApiException(ErrorCode.USER_NOT_FOUND));
@@ -318,7 +320,7 @@ public class MailScheduleService {
                     MailScheduleStatus.SENDING, DelYn.N);
 
             for (MailSchedule schedule : schedules) {
-                schedule.markFailed("발송 중 서버가 다시 시작되어 보냈는지 확인하지 못했습니다.");
+                schedule.markFailed("MAIL_SCHEDULE_STUCK");
             }
 
             return schedules.size();
@@ -368,7 +370,7 @@ public class MailScheduleService {
 
         List<String> paths = transactionTemplate.execute(status -> {
             MailSchedule schedule = mailScheduleRepository.findById(scheduleSeq)
-                    .orElseThrow(() -> new IllegalStateException("Mail schedule missing: " + scheduleSeq));
+                    .orElseThrow(() -> new ApiException(ErrorCode.MAIL_SCHEDULE_NOT_FOUND));
             List<String> removed = new ArrayList<>();
 
             for (StoredFile file : attachments(schedule)) {
@@ -448,7 +450,7 @@ public class MailScheduleService {
             byte[] bytes = fileStore.read(file.filePath());
 
             if (bytes == null) {
-                throw new IllegalStateException("Mail schedule attachment missing: " + file.filePath());
+                throw new ApiException(ErrorCode.MAIL_SCHEDULE_ATTACH_MISSING);
             }
 
             requests.add(new MailAttachmentRequest(
@@ -487,11 +489,8 @@ public class MailScheduleService {
                 .orElseThrow(() -> new ApiException(ErrorCode.MAIL_MESSAGE_NOT_FOUND, id));
     }
 
-    /** 목록 한 줄. 실패·발송중이면 상태 글, 대기면 본문 미리보기. */
+    /** 목록 한 줄. preview는 본문, 발송중·실패는 localeCode. */
     private MailMessageSummaryDto toSummary(MailSchedule schedule) {
-
-        String status = statusText(schedule);
-        String preview = StringUtils.hasText(status) ? status : preview(schedule.getBody());
 
         return new MailMessageSummaryDto(
                 String.valueOf(schedule.getScheduleSeq()),
@@ -500,25 +499,62 @@ public class MailScheduleService {
                 "",
                 display(schedule.getToEmails()),
                 schedule.getSubject(),
-                preview,
+                preview(schedule.getBody()),
                 format(schedule.getSendAt()),
-                false);
+                false,
+                statusLocaleCode(schedule),
+                statusLocaleArgs(schedule));
     }
 
-    /** 발송중·실패 상태 글. 대기면 빈 문자열. */
-    private static String statusText(MailSchedule schedule) {
+    /** 발송중·실패 localeCode. 대기면 없음. */
+    private static String statusLocaleCode(MailSchedule schedule) {
 
         if (MailScheduleStatus.SENDING.equals(schedule.getStatus())) {
-            return "발송 중";
+            return "SCHEDULE_SENDING";
         }
 
         if (MailScheduleStatus.FAILED.equals(schedule.getStatus())) {
-            String reason = StringUtils.hasText(schedule.getFailReason()) ? schedule.getFailReason() : "알 수 없는 오류";
+            String reason = StringUtils.hasText(schedule.getFailReason())
+                    ? schedule.getFailReason()
+                    : "MAIL_SCHEDULE_UNKNOWN";
+            int split = reason.indexOf(':');
 
-            return "발송 실패 · " + reason;
+            return split > 0 ? reason.substring(0, split) : reason;
         }
 
-        return "";
+        return null;
+    }
+
+    /** 첨부 한도처럼 번역에 숫자가 필요한 localeArgs. */
+    private static Map<String, Object> statusLocaleArgs(MailSchedule schedule) {
+
+        if (!MailScheduleStatus.FAILED.equals(schedule.getStatus())
+                || !StringUtils.hasText(schedule.getFailReason())) {
+            return null;
+        }
+
+        String reason = schedule.getFailReason();
+        int split = reason.indexOf(':');
+
+        if (split < 0) {
+            return null;
+        }
+
+        String localeCode = reason.substring(0, split);
+        String value = reason.substring(split + 1);
+        Map<String, Object> localeArgs = new LinkedHashMap<>();
+
+        if ("MAIL_SCHEDULE_FAIL_ATTACH_MANY".equals(localeCode)) {
+            localeArgs.put("count", value);
+            return localeArgs;
+        }
+
+        if ("MAIL_SCHEDULE_FAIL_ATTACH_LARGE".equals(localeCode)) {
+            localeArgs.put("mb", value);
+            return localeArgs;
+        }
+
+        return null;
     }
 
     /** 태그를 벗긴 본문 앞 120자 미리보기. */
@@ -535,7 +571,7 @@ public class MailScheduleService {
             MailMimeFactory.create(Session.getInstance(new Properties()), null, mail);
 
         } catch (MessagingException ex) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "메일 내용을 만들지 못했습니다.");
+            throw new ApiException(ErrorCode.MAIL_MIME_INVALID);
         }
     }
 

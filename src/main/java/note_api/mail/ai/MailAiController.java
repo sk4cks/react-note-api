@@ -1,5 +1,7 @@
 package note_api.mail.ai;
 
+import note_api.common.exception.ApiException;
+import note_api.common.exception.ErrorCode;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -40,7 +42,7 @@ public class MailAiController {
     /** 인증된 요청만. */
     private static void requireLogin(Jwt jwt) {
         if (jwt == null || jwt.getSubject() == null) {
-            throw new IllegalStateException("login required");
+            throw new ApiException(ErrorCode.PRINCIPAL_REQUIRED);
         }
     }
 }

@@ -10,13 +10,11 @@ import note_api.common.exception.ErrorCode;
 import note_api.file.FileService;
 import note_api.file.FileStore;
 import note_api.file.StoredFile;
-import org.springframework.http.HttpStatus;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.HttpStatusCodeException;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.util.ArrayList;
 import java.util.Base64;
@@ -97,7 +95,7 @@ public class AccountService {
                 : request.currentPassword();
 
         if (!StringUtils.hasText(currentPassword)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "현재 비밀번호를 입력해 주세요.");
+            throw new ApiException(ErrorCode.ACCOUNT_CURRENT_PASSWORD_REQUIRED);
         }
 
         String userId = userId(jwt);
@@ -124,7 +122,7 @@ public class AccountService {
         }
 
         if (!body.removeImage()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "저장할 사진이 없습니다.");
+            throw new ApiException(ErrorCode.ACCOUNT_PHOTO_REQUIRED);
         }
 
         String removedPath = clearProfileImage(userId);
@@ -144,12 +142,12 @@ public class AccountService {
         String newPassword = body.newPassword() == null ? "" : body.newPassword();
 
         if (!StringUtils.hasText(currentPassword) || !StringUtils.hasText(newPassword)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "비밀번호를 입력해 주세요.");
+            throw new ApiException(ErrorCode.ACCOUNT_PASSWORD_REQUIRED);
         }
 
         // 8자 이상, 영문·숫자·특수문자.
         if (!PasswordRules.matches(newPassword)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, PasswordRules.MESSAGE);
+            throw new ApiException(ErrorCode.PASSWORD_RULE);
         }
 
         String userId = userId(jwt);
@@ -181,13 +179,13 @@ public class AccountService {
     private void replaceSignatures(SysUserProfile user, List<SignatureSaveRequest> signatures) {
 
         if (signatures.size() > MAX_SIGNATURES) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "서명은 10개까지 추가할 수 있습니다.");
+            throw new ApiException(ErrorCode.SIGNATURE_LIMIT);
         }
 
         long activeCount = signatures.stream().filter(SignatureSaveRequest::active).count();
 
         if (activeCount > 1) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "사용할 서명은 하나만 고를 수 있습니다.");
+            throw new ApiException(ErrorCode.SIGNATURE_ACTIVE_ONE);
         }
 
         List<SysMailSignature> stored = sysMailSignatureRepository
@@ -212,19 +210,19 @@ public class AccountService {
             String body = item.body() == null ? "" : item.body().trim();
 
             if (!StringUtils.hasText(name)) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "서명 이름을 입력해 주세요.");
+                throw new ApiException(ErrorCode.SIGNATURE_NAME_REQUIRED);
             }
 
             if (name.length() > MAX_SIGNATURE_NAME) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "서명 이름은 40자까지 입력할 수 있습니다.");
+                throw new ApiException(ErrorCode.SIGNATURE_NAME_TOO_LONG);
             }
 
             if (!StringUtils.hasText(body)) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "서명을 입력해 주세요.");
+                throw new ApiException(ErrorCode.SIGNATURE_BODY_REQUIRED);
             }
 
             if (body.length() > MAX_SIGNATURE_BODY) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "서명이 너무 깁니다.");
+                throw new ApiException(ErrorCode.SIGNATURE_BODY_TOO_LONG);
             }
 
             SysMailSignature row;
@@ -237,7 +235,7 @@ public class AccountService {
                 row = bySeq.get(item.signatureSeq());
 
                 if (row == null) {
-                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "서명을 찾지 못했습니다.");
+                    throw new ApiException(ErrorCode.SIGNATURE_NOT_FOUND);
                 }
 
                 row.update(name, body, user.getUserSeq());
@@ -402,7 +400,7 @@ public class AccountService {
         String userId = jwt.getSubject();
 
         if (!StringUtils.hasText(userId)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "user id missing");
+            throw new ApiException(ErrorCode.USER_ID_MISSING);
         }
 
         return userId;

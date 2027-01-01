@@ -8,7 +8,7 @@ import java.util.List;
 /** 폴더 안 메일 삭제. 휴지통이 아니면 휴지통 이동. */
 public record DeleteMessagesRequest(
         String folder,
-        @NotEmpty(message = "삭제할 메일을 선택해 주세요.") List<String> ids) {
+        @NotEmpty(message = "DELETE_REQUIRED") List<String> ids) {
 
     public DeleteMessagesRequest {
         folder = StringUtils.hasText(folder) ? folder.trim() : "inbox";

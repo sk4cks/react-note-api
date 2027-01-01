@@ -9,12 +9,12 @@ import org.springframework.util.StringUtils;
 import java.util.List;
 
 public record SendMailRequest(
-        @NotEmpty(message = "받는 사람을 입력해 주세요.")
-        List<@NotBlank(message = "받는 사람을 입력해 주세요.") @Email(message = "받는 사람 이메일 형식이 올바르지 않습니다.") String> to,
-        List<@NotBlank(message = "참조 이메일을 입력해 주세요.") @Email(message = "참조 이메일 형식이 올바르지 않습니다.") String> cc,
-        List<@NotBlank(message = "숨은참조 이메일을 입력해 주세요.") @Email(message = "숨은참조 이메일 형식이 올바르지 않습니다.") String> bcc,
-        @NotBlank(message = "제목을 입력해 주세요.") String subject,
-        @NotBlank(message = "본문을 입력해 주세요.") String body,
+        @NotEmpty(message = "TO_REQUIRED")
+        List<@NotBlank(message = "TO_REQUIRED") @Email(message = "TO_EMAIL_INVALID") String> to,
+        List<@NotBlank(message = "CC_INVALID") @Email(message = "CC_EMAIL_INVALID") String> cc,
+        List<@NotBlank(message = "BCC_INVALID") @Email(message = "BCC_EMAIL_INVALID") String> bcc,
+        @NotBlank(message = "SUBJECT_REQUIRED") String subject,
+        @NotBlank(message = "BODY_REQUIRED") String body,
         List<@Valid MailAttachmentRequest> attachments,
         String draftId) {
 
